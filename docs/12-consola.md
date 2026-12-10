@@ -9,11 +9,18 @@ Consola interactiva para escribir V+ directamente, al estilo del intérprete de 
 .\.venv\Scripts\vplus-idle.exe --ace           # conecta al emulador de ACE al arrancar
 .\.venv\Scripts\vplus-idle.exe --ace 1020      # con un port offset fijo
 .\.venv\Scripts\vplus-idle.exe --real 192.168.0.10
+.\.venv\Scripts\vplus-idle.exe --real          # pide la IP
 ```
 
 `python -m vplus_idle` es equivalente.
 
-Para usar el emulador, **ACE debe estar abierto con un proyecto en modo emulación online** (la barra amarilla). El emulador lo arranca ACE: sin proyecto online no hay controlador al cual conectarse.
+Qué hace falta según a qué te conectes:
+
+| Conexión | ACE instalado | ACE abierto con un proyecto |
+|---|---|---|
+| Simulador local (sin conectar) | No | No |
+| Simulación: emulador de ACE | Sí | **Sí**, en modo emulación online (la barra amarilla). Sin proyecto online no hay controlador |
+| Robot real | **Sí**: la conexión usa su DLL `Ace.Communication.dll` | No |
 
 ## Dos tipos de líneas
 
@@ -25,8 +32,9 @@ Para usar el emulador, **ACE debe estar abierto con un proyecto en modo emulaci�
 | Comando | Qué hace |
 |---|---|
 | `/ace` | Revisa si ACE está abierto, si hay un proyecto en emulación online y qué port offset usa. |
-| `/conectar [offset]` | Conecta al emulador. Sin offset, lo detecta de `ACEEmulator.exe`. |
-| `/conectar real <IP> [offset]` | Conecta a un robot real. Pide escribir `si` y pone la velocidad en 10 %. |
+| `/conectar` | Pregunta a qué conectarse: **1** simulación (emulador de ACE) o **2** robot real (pide la IP). |
+| `/conectar emulador [offset]` | Directo al emulador. Sin offset, lo detecta de `ACEEmulator.exe`. `/conectar 1020` también sirve. |
+| `/conectar real [IP] [offset]` | Directo a un robot real (ver **Modo real** abajo). Sin IP, la pide. |
 | `/desconectar` (`/sim`) | Cierra la conexión y vuelve al simulador. |
 | `/estado` | Estado del robot (`STATE(1)`), velocidad y posición. |
 | `/donde` | Posición cartesiana y articular. |
@@ -50,6 +58,20 @@ Para usar el emulador, **ACE debe estar abierto con un proyecto en modo emulaci�
 | Instrucción sin `DO` (`MOVE p2`, `OPENI`...) | Se manda como `DO MOVE p2`. |
 | `EXECUTE programa` | Se espera a que el programa termine y se revisa su error. |
 | `.PROGRAM ... .END` | Se guarda en el controlador (con ACE) o en el simulador. |
+
+## Modo real
+
+Con un robot real la consola es más cuidadosa que con el emulador:
+
+| Situación | Emulador | Robot real |
+|---|---|---|
+| Al conectar | Toma el robot | Pide escribir `si`; revisa la tarea 0 y, si hay un programa (por ejemplo, uno de producción pausado), **pregunta antes de sacarlo** con `KILL 0` |
+| Velocidad inicial | La que tenga | **10 %**. La velocidad del monitor multiplica la de los programas: un `SPEED 20` queda en 2 % |
+| `/velocidad` más de 30 % | Sin preguntar | Pide confirmar |
+| `Ctrl+C` mientras algo corre | `ABORT 0` (para al terminar el movimiento) | **`PANIC`** (para de inmediato, sin apagar la potencia) |
+| `EXECUTE`, `/programa`, `/cargar` | Sin preguntar | Piden confirmar |
+
+> Probado con el robot falso de las pruebas; todavía **no con hardware**. Ver [Robot real](04-robot-real.md).
 
 ## Editor de programas
 

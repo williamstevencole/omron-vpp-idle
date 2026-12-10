@@ -30,25 +30,49 @@ Un robot industrial puede lastimar a una persona. Antes de mover un robot real d
 
 ### 3. Conectar
 
-```bash
-.venv/Scripts/python.exe -m robot_cli --real --ip <IP_DEL_CONTROLADOR>
+Hace falta **ACE instalado** en la PC (la conexión usa su DLL), pero no abierto ni con un proyecto. Lo más simple para empezar es cerrarlo.
+
+```powershell
+.\.venv\Scripts\vplus-idle.exe
+V+ ❯ /conectar
+¿A qué te quieres conectar?
+1  Simulación  ...
+2  Robot real  ...
+Elige 1 o 2 (Enter cancela): 2
+IP del controlador: 192.168.0.10
+Escribe 'si' para conectar al robot real: si
 ```
 
-Con `--real`, el CLI hace esto:
+O directo: `vplus-idle --real 192.168.0.10`, o `/conectar real 192.168.0.10` dentro de la consola.
 
-- Usa `--offset 0` (puertos estándar).
-- Pone la velocidad en **10 %**. Se puede cambiar con `--velocidad`.
-- Usa `points_real.json` para los puntos.
-- Pide escribir `si` antes de conectarse, como confirmación de seguridad.
+Al conectar, la consola:
+
+- Usa el offset 0 (puertos estándar).
+- Revisa la tarea 0. Si tiene un programa (por ejemplo, uno de producción pausado), muestra cuál y **pregunta** antes de sacarlo con `KILL 0`. Si contestas que no, no se conecta.
+- Toma el robot (`ATTACH`) y pone la velocidad del monitor en **10 %**. Esa velocidad multiplica la de los programas: un `SPEED 20` dentro de un programa queda en 2 %.
+
+En modo real también se pide confirmar `/velocidad` por encima de 30 %, `EXECUTE`, `/programa` y `/cargar`. Ver la tabla en [Consola](12-consola.md#modo-real).
+
+> `robot_cli --real --ip <IP>` sigue funcionando, con 10 % de velocidad y `points_real.json`, pero no tiene estas protecciones.
 
 ### 4. Primera prueba recomendada
 
+Primero solo lectura:
+
 ```
-robot> donde                  # ¿lee bien la posición?
-robot> v+ status              # ¿qué tareas corren? ¿power on?
-robot> v+ listr state(1)      # 7 = bajo control de programa / 8 = sin calibrar / 2 = esperando power
-robot> alcance <x> <y> <z>    # un punto cercano a donde está ahora
-robot> rel 0 0 10             # moverse 10 mm hacia arriba, nada más
+V+ ❯ ID                  # qué controlador y qué robot es
+V+ ❯ /estado             # potencia, calibración, velocidad, posición
+V+ ❯ STATUS              # qué tareas corren
+V+ ❯ /donde              # ¿coincide con donde está el robot de verdad?
+```
+
+Después preparar el robot y hacer un movimiento mínimo:
+
+```
+V+ ❯ /potencia on        # puede pedir presionar un botón que parpadea en el panel
+V+ ❯ CALIBRATE           # solo si /estado dice que no está calibrado
+V+ ❯ /alcance <x> <y> <z>          # un punto a pocos mm de la posición actual
+V+ ❯ MOVE TRANS(<x>,<y>,<z>,0,180,180)
 ```
 
 Si todo eso funciona, sigue con movimientos más grandes, siempre a velocidad baja.
@@ -58,12 +82,11 @@ Si todo eso funciona, sigue con movimientos más grandes, siempre a velocidad ba
 | Cómo | Efecto |
 |---|---|
 | **Botón de paro de emergencia físico** | Siempre es la primera opción. |
-| `v+ panic` | Detiene todos los robots de inmediato **sin apagar** la alta potencia *(según el manual)*. |
-| `v+ estop` | Para de emergencia por software: detiene y **apaga** la alta potencia *(según el manual)*. |
-| `v+ abort 0` | Termina el programa de la tarea 0. El robot se detiene al terminar el movimiento actual *(según el manual)*. |
-| `Ctrl+C` en el CLI | Cierra el CLI, pero **no detiene** un movimiento que ya se mandó. |
+| `/panico` o **`Ctrl+C`** mientras algo corre | `PANIC`: detiene todos los robots de inmediato **sin apagar** la alta potencia *(según el manual)*. En modo real, `Ctrl+C` manda `PANIC`. |
+| `ESTOP` | Paro de emergencia por software: detiene y **apaga** la alta potencia *(según el manual)*. |
+| `/parar` | `ABORT 0`: termina el programa de la tarea 0. El robot se detiene al terminar el movimiento actual *(según el manual)*. |
 
-> Mientras el CLI espera a que termine un movimiento, no lee el teclado. Por ahora **no hay un botón de "parar" en el software**. Usa el paro físico.
+> Mientras un movimiento corre, la consola sigue leyendo el teclado, así que `Ctrl+C` llega. Aun así, el paro físico es lo único que no depende de la red ni del software.
 
 ## Qué puede salir distinto que en el emulador
 

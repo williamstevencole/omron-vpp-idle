@@ -63,7 +63,7 @@ Lo que empieza con `/` lo atiende la consola; todo lo demás es V+ y va al contr
 
 ```
 V+ ❯ /ace                  # ¿ACE abierto? ¿proyecto en emulación online? ¿qué offset?
-V+ ❯ /conectar             # conecta al emulador (detecta el port offset solo)
+V+ ❯ /conectar             # pregunta: 1 simulación (emulador de ACE) o 2 robot real (pide la IP)
 V+ ❯ WHERE                 # comando de monitor, tal cual
 V+ ❯ MOVE TRANS(250,0,150,0,180,180)   # instrucción: se manda como DO y espera a que termine
 V+ ❯ /programa             # lista los V+ Modules del proyecto y sus programas
@@ -73,7 +73,7 @@ V+ ❯ /estado               # potencia, velocidad y posición
 V+ ❯ /parar                # ABORT 0 (también Ctrl+C mientras algo corre)
 ```
 
-`/ayuda` muestra todos los comandos: `/conectar real <IP>`, `/desconectar`, `/donde`, `/alcance`, `/velocidad`, `/potencia`, `/panico`, ... La barra inferior muestra la posición del robot en vivo.
+`/ayuda` muestra todos los comandos: `/conectar emulador`, `/conectar real <IP>`, `/desconectar`, `/donde`, `/alcance`, `/velocidad`, `/potencia`, `/panico`, ... La barra inferior muestra la posición del robot en vivo.
 
 Los programas viven en los V+ Modules del proyecto de ACE. `/programa` los lista, los abre en un editor a pantalla completa y los guarda de vuelta en el controlador; `/cargar archivo.v2` sube todos los programas de un archivo. Lo guardado queda en la memoria del controlador: para conservarlo en el proyecto, guarda el proyecto en ACE.
 
