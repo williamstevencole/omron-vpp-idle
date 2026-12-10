@@ -9,6 +9,7 @@ Para agregar un comando, escribir una función con el decorador @comando:
 La ayuda (/ayuda) y el autocompletado se arman solos con este registro.
 """
 
+import ipaddress
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -18,7 +19,8 @@ from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
-from omron_ace.emulador import buscar_ace
+from omron_ace.emulador import DLL_ACE, ace_instalado, buscar_ace
+from omron_ace.errores import VPlusError
 from omron_ace.programas import nombre_del_programa, plantilla, revisar
 from omron_ace.vplus import ESTADOS_ROBOT
 
@@ -36,6 +38,10 @@ class Comando:
 COMANDOS: dict = {}       # "/nombre" -> Comando
 ALIAS: dict = {}          # "/alias" -> "/nombre"
 SALIR = ("/salir", "/exit", "/q")
+
+# Modo real: la velocidad del monitor multiplica la de los programas (SPEED 20 queda en 2 %)
+VELOCIDAD_REAL = 10
+VELOCIDAD_REAL_SIN_CONFIRMAR = 30
 
 
 def comando(nombre, descripcion, *alias, variantes=None):
@@ -122,44 +128,118 @@ def _ace(idle, args):
         idle.consola.print(Text(f"Conectado ahora a {idle.backend.estado_corto()}", style="dim"))
 
 
-@comando("/conectar", "Conecta al emulador de ACE (detecta el offset)   /conectar [offset]",
-         variantes={"/conectar real": "Conecta a un robot real   /conectar real <IP> [offset]"})
+@comando("/conectar", "Conecta a ACE: pregunta si es simulación (emulador) o robot real",
+         variantes={"/conectar emulador": "Directo al emulador de ACE   /conectar emulador [offset]",
+                    "/conectar real": "Directo a un robot real   /conectar real [IP] [offset]"})
 def _conectar(idle, args):
-    if args and args[0].lower() == "real":
-        if len(args) < 2:
-            idle.uso("/conectar real <IP> [offset]")
-            return
-        ip, offset, real = args[1], int(args[2]) if len(args) > 2 else 0, True
-        idle.consola.print("[bold yellow]ATENCIÓN:[/] el robot se va a mover físicamente. Verifica el "
-                           "área de trabajo y ten el paro de emergencia a la mano.")
-        if idle.preguntar("Escribe 'si' para continuar: ").strip().lower() != "si":
+    tipo = args[0].lower() if args else ""
+    if tipo.isdigit():                       # /conectar 1020: atajo de antes
+        tipo, args = "emulador", ["emulador"] + args
+    if not tipo:
+        tipo = _elegir_tipo(idle)
+        if tipo is None:
             idle.consola.print("[dim]Conexión cancelada.[/]")
             return
+    if tipo in ("emulador", "sim", "simulacion", "simulación", "e", "1"):
+        _conectar_emulador(idle, args[1:])
+    elif tipo in ("real", "robot", "r", "2"):
+        _conectar_real(idle, args[1:])
     else:
-        ip, real = "127.0.0.1", False
-        if args:
-            offset = int(args[0])
-        else:
-            # El emulador solo existe si ACE está abierto con un proyecto online
-            estado = idle.con_espera("Buscando ACE y el emulador...", buscar_ace)
-            offset = estado.offset_unico
-            if offset is None:
-                extra = ""
-                if len(estado.emuladores) > 1:
-                    extra = "\nHay varios emuladores: elige uno con /conectar <offset>."
-                elif estado.emuladores:
-                    extra = "\nNo pude leer el port offset: indícalo con /conectar <offset>."
-                idle.mostrar_error(estado.resumen() + extra)
-                return
+        idle.uso("/conectar [emulador [offset] | real [IP] [offset]]")
 
-    nuevo = idle.con_espera(f"Conectando a {ip} (offset {offset})...",
-                            lambda: BackendAce(ip, offset, real=real))
-    if real:
-        nuevo.poner_velocidad(10)  # por seguridad, igual que robot_cli
-    idle.cambiar_backend(nuevo, "real" if real else "emulador")
-    idle.consola.print(idle.con_cubo(
-        f"Conectado a {'ROBOT REAL' if real else 'emulador de ACE'} en {nuevo.nombre}\n"
-        f"{nuevo.estado_corto()}", "listo", "bold green"))
+
+def _elegir_tipo(idle):
+    t = Table.grid(padding=(0, 2))
+    t.add_row(Text("1", style="bold cyan"), Text("Simulación", style="bold"),
+              Text("Emulador de ACE: ACE abierto con un proyecto en emulación online", style="dim"))
+    t.add_row(Text("2", style="bold yellow"), Text("Robot real", style="bold"),
+              Text("Controlador en la red: pide la IP; ACE instalado, no hace falta abrirlo", style="dim"))
+    idle.consola.print(Text("¿A qué te quieres conectar?", style="bold"))
+    idle.consola.print(t)
+    respuesta = idle.preguntar("Elige 1 o 2 (Enter cancela): ").strip().lower()
+    return {"1": "emulador", "2": "real"}.get(respuesta, respuesta or None)
+
+
+def _sin_ace_instalado(idle):
+    if ace_instalado():
+        return False
+    idle.mostrar_error("ACE no está instalado en esta PC (o está en otra ruta).\n"
+                       "La conexión usa su DLL de comunicación, aunque ACE no esté abierto.\n"
+                       f"No encontré: {DLL_ACE}\nSi está en otra carpeta, define la variable ACE_BIN.")
+    return True
+
+
+def _conectar_emulador(idle, args):
+    if args:
+        if not args[0].isdigit():
+            idle.uso("/conectar emulador [offset]")
+            return
+        offset = int(args[0])
+    else:
+        # El emulador solo existe si ACE está abierto con un proyecto online
+        estado = idle.con_espera("Buscando ACE y el emulador...", buscar_ace)
+        offset = estado.offset_unico
+        if offset is None:
+            extra = ""
+            if len(estado.emuladores) > 1:
+                extra = "\nHay varios emuladores: elige uno con /conectar emulador <offset>."
+            elif estado.emuladores:
+                extra = "\nNo pude leer el port offset: indícalo con /conectar emulador <offset>."
+            idle.mostrar_error(estado.resumen() + extra)
+            return
+    nuevo = idle.con_espera(f"Conectando al emulador (offset {offset})...",
+                            lambda: BackendAce("127.0.0.1", offset, real=False))
+    idle.cambiar_backend(nuevo, "emulador")
+    idle.consola.print(idle.con_cubo(f"Conectado a emulador de ACE en {nuevo.nombre}\n{nuevo.estado_corto()}",
+                                     "listo", "bold green"))
+
+
+def _conectar_real(idle, args):
+    if _sin_ace_instalado(idle):
+        return
+    ip = args[0] if args else idle.preguntar("IP del controlador: ").strip()
+    if not ip:
+        idle.consola.print("[dim]Conexión cancelada.[/]")
+        return
+    try:
+        ipaddress.ip_address(ip)
+    except ValueError:
+        idle.mostrar_error(f"'{ip}' no es una IP válida (ejemplo: 192.168.0.10).")
+        return
+    offset = int(args[1]) if len(args) > 1 and args[1].isdigit() else 0
+
+    idle.consola.print("[bold yellow]ATENCIÓN:[/] el robot se va a mover físicamente. Verifica el "
+                       "área de trabajo y ten el paro de emergencia a la mano.")
+    if not _confirmar(idle, "Escribe 'si' para conectar al robot real: "):
+        idle.consola.print("[dim]Conexión cancelada.[/]")
+        return
+
+    # Se conecta sin tomar el robot para revisar antes la tarea 0: en un robot de
+    # producción puede haber un programa pausado a propósito.
+    nuevo = idle.con_espera(f"Conectando a {ip}...", lambda: BackendAce(ip, offset, real=True, tomar=False))
+    try:
+        ocupada = nuevo.programa_en_tarea0()
+        descartar = False
+        if ocupada:
+            estado, programa = ocupada
+            idle.consola.print(f"[yellow]La tarea 0 tiene el programa [bold]{programa}[/bold] ({estado}). "
+                               "Para usar la consola hay que sacarlo (KILL 0); si estaba pausado a "
+                               "propósito, se pierde dónde iba.[/]")
+            descartar = _confirmar(idle, f"Escribe 'si' para sacar {programa} de la tarea 0: ")
+            if not descartar:
+                raise VPlusError(f"Conexión cancelada: {programa} sigue en la tarea 0.")
+        idle.con_espera("Tomando el robot...", lambda: nuevo.tomar_robot(descartar_detenido=descartar))
+        nuevo.poner_velocidad(VELOCIDAD_REAL)
+    except Exception:
+        nuevo.cerrar()
+        raise
+    idle.cambiar_backend(nuevo, "real")
+    idle.consola.print(idle.con_cubo(f"Conectado al ROBOT REAL en {nuevo.nombre} (velocidad {VELOCIDAD_REAL}%)\n"
+                                     f"{nuevo.estado_corto()}", "listo", "bold green"))
+
+
+def _confirmar(idle, texto):
+    return idle.preguntar(texto).strip().lower() in ("si", "sí")
 
 
 @comando("/desconectar", "Cierra la conexión y vuelve al simulador", "/sim")
@@ -220,7 +300,12 @@ def _velocidad(idle, args):
         idle.uso("/velocidad <1-100>")
         return
     if isinstance(idle.backend, BackendAce):
-        idle.backend.poner_velocidad(int(args[0]))
+        pct = int(args[0])
+        if idle.backend.real and pct > VELOCIDAD_REAL_SIN_CONFIRMAR and not _confirmar(
+                idle, f"{pct}% en el ROBOT REAL. Escribe 'si' para confirmar: "):
+            idle.consola.print("[dim]Velocidad sin cambios.[/]")
+            return
+        idle.backend.poner_velocidad(pct)
         idle.consola.print(f"[green]Velocidad del monitor: {args[0]}%[/]")
     else:
         idle.mostrar(idle.backend.ejecutar(f"SPEED {args[0]}"))
@@ -273,6 +358,10 @@ def _programa(idle, args):
         return
 
     nombre = args[0]
+    if getattr(b, "real", False) and not _confirmar(
+            idle, "Lo que guardes irá a la memoria del ROBOT REAL (se pierde al reiniciarlo si no se "
+                  "guarda en su disco). Escribe 'si' para abrir el editor: "):
+        return
     modulos = idle.con_espera("Leyendo los programas...", b.modulos)
     modulo_actual = next((m for m, progs in modulos.items() if nombre.lower() in (p.lower() for p in progs)), None)
     lineas = b.leer_programa(nombre) if modulo_actual else None
@@ -335,6 +424,9 @@ def _cargar(idle, args):
     bloques = re.findall(r"^\.PROGRAM.*?^\.END[^\S\n]*$", contenido, flags=re.M | re.S | re.I)
     if not bloques:
         idle.mostrar_error("No encontré bloques .PROGRAM ... .END en el archivo.")
+        return
+    if getattr(idle.backend, "real", False) and not _confirmar(
+            idle, f"Se van a cargar {len(bloques)} programa(s) en el ROBOT REAL. Escribe 'si' para seguir: "):
         return
     # Con ACE, todos los programas del archivo van a un módulo con el nombre del archivo
     modulo = ruta.stem if isinstance(idle.backend, BackendAce) else None

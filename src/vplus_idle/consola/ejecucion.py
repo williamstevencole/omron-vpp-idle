@@ -56,9 +56,17 @@ def ejecutar(idle, linea) -> Resultado:
 
 
 def interrumpir(idle):
-    """Ctrl+C mientras corre un comando: con ACE manda ABORT 0."""
+    """Ctrl+C mientras corre un comando: con el robot real, PANIC (para ya); con el
+    emulador, ABORT 0 (para al terminar el movimiento actual)."""
     idle.cubo.poner("normal")
-    if isinstance(idle.backend, BackendAce):
+    if isinstance(idle.backend, BackendAce) and idle.backend.real:
+        try:
+            idle.backend.panico()
+            idle.consola.print("[bold yellow](Ctrl+C) PANIC enviado: el robot se detuvo. La potencia sigue "
+                               "encendida; revisa la celda antes de seguir.[/]")
+        except Exception as e:  # noqa: BLE001
+            idle.mostrar_error(f"No pude mandar PANIC: {e}. ¡Usa el paro de emergencia!")
+    elif isinstance(idle.backend, BackendAce):
         try:
             idle.backend.detener()
             idle.consola.print("[yellow](Ctrl+C) ABORT 0 enviado: el robot se detiene al terminar "

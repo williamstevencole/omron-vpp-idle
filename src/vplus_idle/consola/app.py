@@ -169,6 +169,19 @@ class IDLE:
             return self.sesion.prompt(prompt)
         return input("...   " if continuacion else "V+ > ")
 
+    def confirmar_en_real(self, linea: str) -> bool:
+        """Con el robot real, EXECUTE pide confirmación: corre un programa entero."""
+        partes = linea.split(None, 1)
+        if not (getattr(self.backend, "real", False) and partes and partes[0].upper() == "EXECUTE"):
+            return True
+        vel = self.backend.velocidad
+        texto = (f"Vas a ejecutar {partes[1] if len(partes) > 1 else ''} en el ROBOT REAL"
+                 f"{f' (velocidad del monitor {vel:g}%)' if vel is not None else ''}. Escribe 'si': ")
+        if self.preguntar(texto).strip().lower() in ("si", "sí"):
+            return True
+        self.consola.print("[dim]Cancelado.[/]")
+        return False
+
     def preguntar(self, texto):
         if self.sesion:
             return self.sesion.prompt(texto)
@@ -210,6 +223,8 @@ class IDLE:
             except (KeyboardInterrupt, EOFError):
                 self.cubo.poner("normal")
                 self.consola.print("[dim]Programa cancelado.[/]")
+                continue
+            if not self.confirmar_en_real(linea):
                 continue
             try:
                 resultado = ejecucion.ejecutar(self, linea)

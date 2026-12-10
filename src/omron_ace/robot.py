@@ -3,7 +3,6 @@
 Usa la DLL Ace.Communication.dll que viene con ACE 4.8 (via pythonnet / .NET Framework)
 para abrir un enlace ActiveV y mandar comandos de monitor V+ ("do move ...", "where", etc.).
 """
-import os
 import sys
 import threading
 import time
@@ -12,8 +11,8 @@ import pythonnet
 
 pythonnet.load("netfx")  # ACE es .NET Framework 4.x
 
-# Carpeta bin de ACE. Si ACE esta en otra ruta, definir la variable de entorno ACE_BIN.
-ACE_BIN = os.environ.get("ACE_BIN", r"C:\Program Files\OMRON\ACE 4.8\bin")
+from .emulador import ACE_BIN  # noqa: E402 - la ruta se puede cambiar con la variable ACE_BIN
+
 sys.path += [ACE_BIN, ACE_BIN + r"\Modules\Ace"]
 
 import clr  # noqa: E402
@@ -23,13 +22,15 @@ from Ace.Communication.Services.Link import ActiveVLink  # noqa: E402
 
 from .errores import VPlusError  # noqa: E402,F401 - se reexporta para quien importe de aqui
 from .programas import leer_mdirectory, lineas_con_error, nombre_del_programa, nombre_sin_firma  # noqa: E402
-from .vplus import motivos_inrange  # noqa: E402
+from .vplus import motivos_inrange, programa_en_tarea  # noqa: E402
 
 
 class AceRobot:
-    def __init__(self, ip="127.0.0.1", port_offset=2020, robot=1):
+    def __init__(self, ip="127.0.0.1", port_offset=2020, robot=1, attach=True):
         """port_offset: el emulador de ACE usa un offset (portoffset=NNNN en la linea de
-        comandos de ACEEmulator.exe; ver omron_ace.emulador). Para un controlador real es 0."""
+        comandos de ACEEmulator.exe; ver omron_ace.emulador). Para un controlador real es 0.
+        attach=False conecta sin tomar el robot: para revisar antes task0_program() y
+        llamar despues a take_robot()."""
         self.robot = robot
         # Un solo comando a la vez por el enlace: permite leer la posicion desde otro
         # hilo (por ejemplo, una interfaz) mientras se espera a que termine un movimiento.
@@ -38,7 +39,8 @@ class AceRobot:
         self.link = ActiveVLink()
         self.link.OpenEthernet(ip, port_offset)
         # El robot tiene que estar "attached" a la tarea del monitor (tarea 0) para moverse con DO.
-        self.take_robot()
+        if attach:
+            self.take_robot()
 
     # --- bajo nivel ---------------------------------------------------------
     def _check_open(self):
@@ -73,14 +75,17 @@ class AceRobot:
                 msg += " " + ",".join(str(i + 1) for i in range(12) if mask >> i & 1)
             raise VPlusError(f"{statement!r} -> {err} {msg}")
 
-    def take_robot(self, timeout=5.0):
+    def take_robot(self, timeout=5.0, kill_stopped=True):
         """Deja la tarea 0 lista para DO y toma el robot (ATTACH).
 
         Un programa detenido con ABORT sigue en la pila de la tarea 0 y conserva el
         robot: un "do attach" se quedaria esperando para siempre (probado en el
-        emulador). Por eso primero se saca con KILL 0, que solo funciona si la tarea
-        no esta ejecutando: un programa que corre no se toca."""
-        self._kill0()
+        emulador). Con kill_stopped, primero se saca con KILL 0, que solo funciona si
+        la tarea no esta ejecutando: un programa que corre no se toca. En un robot de
+        produccion ese programa puede estar pausado a proposito: revisar antes con
+        task0_program()."""
+        if kill_stopped:
+            self._kill0()
         try:
             self.do("attach", timeout=timeout)
         except TimeoutError:
@@ -88,6 +93,10 @@ class AceRobot:
             self._kill0()
             raise VPlusError("No pude tomar el robot: lo tiene otro programa (en ACE o en otra consola). "
                              "Revisa con STATUS y detenlo.") from None
+
+    def task0_program(self):
+        """(estado, programa) de lo que hay en la pila de la tarea 0, o None si esta vacia."""
+        return programa_en_tarea(self.command("status"), 0)
 
     def _kill0(self):
         with self._lock:

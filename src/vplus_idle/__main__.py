@@ -1,4 +1,4 @@
-"""Punto de entrada:  python -m vplus_idle  [--ace [OFFSET] | --real IP]"""
+"""Punto de entrada:  python -m vplus_idle  [--ace [OFFSET] | --real [IP]]"""
 
 import argparse
 
@@ -10,14 +10,15 @@ def main():
     modo = p.add_mutually_exclusive_group()
     modo.add_argument("--ace", nargs="?", const="", metavar="OFFSET",
                       help="conectar al emulador de ACE al arrancar (detecta el offset si no se da)")
-    modo.add_argument("--real", metavar="IP", help="conectar a un robot real al arrancar (pide confirmación)")
+    modo.add_argument("--real", nargs="?", const="", metavar="IP",
+                      help="conectar a un robot real al arrancar (pide la IP si no se da, y confirmación)")
     args = p.parse_args()
 
     idle = IDLE()
     if args.ace is not None:
-        idle.inicio = f"/conectar {args.ace}".strip()
-    elif args.real:
-        idle.inicio = f"/conectar real {args.real}"
+        idle.inicio = f"/conectar emulador {args.ace}".strip()
+    elif args.real is not None:
+        idle.inicio = f"/conectar real {args.real}".strip()
     idle.correr()
 
 

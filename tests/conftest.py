@@ -17,8 +17,10 @@ class LinkFalso:
 class RobotFalso:
     """Se comporta como el emulador según lo documentado en docs/01 y docs/07."""
 
-    def __init__(self, ip="127.0.0.1", port_offset=2020, robot=1):
-        self.ip, self.port_offset = ip, port_offset
+    tarea0 = None   # lo que devuelve task0_program(); las pruebas lo cambian en la clase
+
+    def __init__(self, ip="127.0.0.1", port_offset=2020, robot=1, attach=True):
+        self.ip, self.port_offset, self.attach = ip, port_offset, attach
         self.pose = [250.0, 0.0, 150.0, 0.0, 180.0, 180.0]
         self.velocidad = 50.0
         self.error = 0
@@ -51,8 +53,11 @@ class RobotFalso:
     def wait_idle(self, timeout=30.0):
         pass
 
-    def take_robot(self, timeout=5.0):
-        self.enviados.append("take_robot")
+    def take_robot(self, timeout=5.0, kill_stopped=True):
+        self.enviados.append("take_robot" if kill_stopped else "take_robot sin kill")
+
+    def task0_program(self):
+        return self.tarea0
 
     def where(self):
         return tuple(self.pose)

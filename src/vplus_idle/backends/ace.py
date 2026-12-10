@@ -39,7 +39,9 @@ class BackendAce:
 
     INTERVALO_POSE = 0.5  # s entre lecturas de posición para la barra de estado
 
-    def __init__(self, ip="127.0.0.1", offset=2020, real=False, robot=1, timeout=15.0):
+    def __init__(self, ip="127.0.0.1", offset=2020, real=False, robot=1, timeout=15.0, tomar=True):
+        """tomar=False conecta sin tomar el robot: quien conecta revisa antes
+        programa_en_tarea0() y luego llama a tomar_robot()."""
         self.ip, self.offset, self.real = ip, offset, real
         self.nombre = f"{ip}:{offset}"
         ace_robot = _cargar_ace_robot()
@@ -50,7 +52,7 @@ class BackendAce:
 
         def abrir():
             try:
-                caja["r"] = ace_robot.AceRobot(ip, offset, robot)
+                caja["r"] = ace_robot.AceRobot(ip, offset, robot, attach=tomar)
             except Exception as e:  # noqa: BLE001
                 caja["e"] = e
 
@@ -221,6 +223,14 @@ class BackendAce:
     def poner_velocidad(self, pct: int):
         self.robot.speed(pct)
         self.velocidad = float(pct)
+
+    def programa_en_tarea0(self):
+        """(estado, programa) de lo que ocupa la tarea 0, o None."""
+        return self.robot.task0_program()
+
+    def tomar_robot(self, descartar_detenido=True):
+        """ATTACH en la tarea 0; con descartar_detenido, antes saca un programa detenido (KILL 0)."""
+        self.robot.take_robot(kill_stopped=descartar_detenido)
 
     def potencia(self, encender: bool) -> str:
         texto = self.robot.command("enable power" if encender else "disable power")

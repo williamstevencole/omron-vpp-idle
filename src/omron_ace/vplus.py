@@ -3,6 +3,8 @@
 Fuentes: docs/07-referencia-vplus.md y los manuales de Omron.
 """
 
+import re
+
 # Instrucciones de programa: en el monitor solo corren con DO.
 INSTRUCCIONES_PROGRAMA = frozenset({
     "MOVE", "MOVES", "APPRO", "APPROS", "DEPART", "DEPARTS", "READY", "DRIVE",
@@ -26,6 +28,21 @@ INRANGE_BITS = {
     65536: "orientacion fuera de rango (Quattro)",
     131072: "no hay solucion cinematica",
 }
+
+
+# Una fila de STATUS: "  0     Not active       programa1        programa1   8  0  0.0"
+_FILA_STATUS = re.compile(r"^\s*(\d+)\s+(\S.*?)\s{2,}(\S+)")
+
+
+def programa_en_tarea(status: str, tarea: int = 0):
+    """(estado, programa principal) de una tarea según la salida de STATUS,
+    o None si la tarea no tiene programa ("none") o no aparece."""
+    for linea in (status or "").splitlines():
+        m = _FILA_STATUS.match(linea)
+        if m and int(m.group(1)) == tarea:
+            estado, programa = m.group(2).strip(), m.group(3)
+            return None if programa.lower() == "none" else (estado, programa)
+    return None
 
 
 def motivos_inrange(codigo: int) -> list:

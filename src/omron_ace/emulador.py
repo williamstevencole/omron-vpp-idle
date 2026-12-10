@@ -1,4 +1,8 @@
-"""Deteccion de ACE y de su emulador de controlador (ACEEmulator.exe).
+"""Deteccion de ACE (instalado y abierto) y de su emulador de controlador.
+
+Para hablar con un controlador (real o emulado) hace falta ACE INSTALADO:
+la conexion usa su DLL Ace.Communication.dll. Abierto solo hace falta para
+el emulador (ACEEmulator.exe).
 
 El emulador solo existe mientras ACE tiene un proyecto en modo emulacion
 online. Su port offset va en la linea de comandos del proceso; en ACE 4.8
@@ -6,10 +10,21 @@ aparece como "portoffset=1020" (sin guiones) y cambia de una PC a otra.
 """
 
 import json
+import os
 import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
+
+# Carpeta bin de ACE. Si ACE esta en otra ruta, definir la variable de entorno ACE_BIN.
+ACE_BIN = os.environ.get("ACE_BIN", r"C:\Program Files\OMRON\ACE 4.8\bin")
+DLL_ACE = os.path.join(ACE_BIN, "Modules", "Ace", "Ace.Communication.dll")
+
+
+def ace_instalado() -> bool:
+    """Si esta la DLL de comunicacion de ACE (sin cargarla)."""
+    return os.path.exists(DLL_ACE)
+
 
 _OFFSET = re.compile(r"(?:^|[\s\"])-*portoffset\s*[= ]\s*(\d+)", re.I)
 
