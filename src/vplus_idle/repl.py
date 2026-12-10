@@ -1,6 +1,5 @@
 """El bucle interactivo (REPL): prompt, autocompletado, historial y salida bonita."""
 
-import os
 import re
 import sys
 import threading
@@ -22,7 +21,10 @@ from rich.table import Table
 from rich.text import Text
 
 from . import __version__
-from .ace import ESTADOS_ROBOT, BackendAce, buscar_ace
+from omron_ace.emulador import buscar_ace
+from omron_ace.vplus import ESTADOS_ROBOT
+
+from .ace import BackendAce
 from .backends import Resultado, Simulador
 from .lenguaje import TODAS, VPlusLexer
 from .mascota import Cubo
@@ -341,7 +343,7 @@ class IDLE:
             else:
                 # El emulador solo existe si ACE está abierto con un proyecto online
                 estado = self._con_espera("Buscando ACE y el emulador...", buscar_ace)
-                if not estado.emuladores or len(estado.emuladores) > 1 or estado.emuladores[0][1] is None:
+                if estado.offset_unico is None:
                     extra = ""
                     if len(estado.emuladores) > 1:
                         extra = "\nHay varios emuladores: elige uno con /conectar <offset>."
@@ -349,7 +351,7 @@ class IDLE:
                         extra = "\nNo pude leer el port offset: indícalo con /conectar <offset>."
                     self.mostrar_error(estado.resumen() + extra)
                     return
-                offset = estado.emuladores[0][1]
+                offset = estado.offset_unico
 
         nuevo = self._con_espera(f"Conectando a {ip} (offset {offset})...",
                                  lambda: BackendAce(ip, offset, real=real))
