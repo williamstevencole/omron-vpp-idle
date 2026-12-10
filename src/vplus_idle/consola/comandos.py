@@ -19,9 +19,11 @@ from rich.table import Table
 from rich.text import Text
 
 from omron_ace.emulador import buscar_ace
+from omron_ace.programas import nombre_del_programa, plantilla, revisar
 from omron_ace.vplus import ESTADOS_ROBOT
 
 from ..backends import BackendAce, Simulador
+from ..editor import Editor
 
 
 @dataclass
@@ -256,13 +258,76 @@ def _panico(idle, args):
 # ---------------------------------------------------------------------------
 # Programas
 # ---------------------------------------------------------------------------
-@comando("/cargar", "Carga programas al simulador   /cargar archivo.v2")
+@comando("/programa", "Lista los programas, o abre uno en el editor   /programa [nombre] [módulo]",
+         "/programas", "/prog")
+def _programa(idle, args):
+    b = idle.backend
+    if not hasattr(b, "guardar_programa"):
+        idle.mostrar_error("Este backend no maneja programas.")
+        return
+    if not args:
+        _listar_programas(idle, b)
+        return
+    if idle.sesion is None:
+        idle.mostrar_error("El editor necesita una terminal interactiva (Windows Terminal o PowerShell).")
+        return
+
+    nombre = args[0]
+    modulos = idle.con_espera("Leyendo los programas...", b.modulos)
+    modulo_actual = next((m for m, progs in modulos.items() if nombre.lower() in (p.lower() for p in progs)), None)
+    lineas = b.leer_programa(nombre) if modulo_actual else None
+    nuevo = lineas is None
+    if nuevo:
+        lineas = plantilla(nombre)
+    # Un programa nuevo va a un módulo con su nombre (como hace ACE); uno existente se queda en el suyo
+    modulo = args[1] if len(args) > 1 else (nombre if nuevo else None)
+    if isinstance(b, BackendAce):
+        destino = f"ACE · módulo {modulo or modulo_actual}"
+    else:
+        destino = "simulador"
+
+    def guardar(texto):
+        problemas = revisar(texto)
+        if problemas:
+            raise ValueError("; ".join(problemas))
+        return b.guardar_programa(texto, modulo)
+
+    idle.cubo.poner("normal")
+    resultado = Editor(nombre, lineas, guardar, destino=destino, cubo=idle.cubo).correr()
+
+    if not resultado.guardado:
+        idle.consola.print(Text(f"{nombre}: sin cambios guardados.", style="dim"))
+        return
+    guardado_como = nombre_del_programa(resultado.lineas)
+    idle.consola.print(idle.con_cubo(
+        f"Programa {guardado_como} guardado en {destino}.\nEjecútalo con EXECUTE {guardado_como}",
+        "listo", "bold green"))
+
+
+def _listar_programas(idle, b):
+    modulos = idle.con_espera("Leyendo los programas...", b.modulos)
+    if not modulos:
+        idle.consola.print(Text("No hay programas. Crea uno con /programa <nombre>.", style="yellow"))
+        return
+    origen = "V+ Modules del controlador" if isinstance(b, BackendAce) else "Programas del simulador"
+    t = Table(title=origen, border_style="cyan", min_width=len(origen) + 4)
+    t.add_column("Módulo", style="yellow")
+    t.add_column("Programas")
+    for modulo, programas in modulos.items():
+        t.add_row(Text(modulo), Text(", ".join(programas) or "(vacío)"))
+    idle.consola.print(t)
+    idle.consola.print(Text("Abre uno con /programa <nombre>, o crea uno nuevo con un nombre que no exista.",
+                            style="dim"))
+
+
+@comando("/cargar", "Carga los programas de un archivo .v2 al simulador o al controlador   /cargar archivo.v2")
 def _cargar(idle, args):
     if not args:
         idle.uso("/cargar archivo.v2")
         return
+    ruta = Path(args[0])
     try:
-        contenido = Path(args[0]).read_text(encoding="latin-1")
+        contenido = ruta.read_text(encoding="latin-1")
     except OSError as e:
         idle.mostrar_error(f"No pude leer el archivo: {e}")
         return
@@ -270,8 +335,22 @@ def _cargar(idle, args):
     bloques = re.findall(r"^\.PROGRAM.*?^\.END[^\S\n]*$", contenido, flags=re.M | re.S | re.I)
     if not bloques:
         idle.mostrar_error("No encontré bloques .PROGRAM ... .END en el archivo.")
-    for b in bloques:
-        idle.mostrar(idle.backend.ejecutar(b))
+        return
+    # Con ACE, todos los programas del archivo van a un módulo con el nombre del archivo
+    modulo = ruta.stem if isinstance(idle.backend, BackendAce) else None
+    for bloque in bloques:
+        lineas = bloque.splitlines()
+        try:
+            nombre = nombre_del_programa(lineas)
+            errores = idle.backend.guardar_programa(lineas, modulo)
+        except Exception as e:  # noqa: BLE001
+            idle.mostrar_error(f"No se cargó un programa: {e}")
+            continue
+        if errores:
+            idle.mostrar_error(f"{nombre}: cargado con errores de sintaxis en la línea {', '.join(map(str, errores))}")
+        else:
+            donde = f" en el módulo {modulo}" if modulo else ""
+            idle.consola.print(Text(f"Programa {nombre} cargado{donde}.", style="green"))
 
 
 @comando("/guardar", "Guarda los programas del simulador   /guardar archivo.v2")

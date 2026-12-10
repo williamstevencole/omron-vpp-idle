@@ -12,6 +12,7 @@ import threading
 import time
 
 from omron_ace.errores import VPlusError
+from omron_ace.programas import nombre_del_programa
 from omron_ace.vplus import ESTADOS_ROBOT, INSTRUCCIONES_PROGRAMA
 
 from .base import Resultado
@@ -127,10 +128,7 @@ class BackendAce:
         if not linea:
             return Resultado("")
         if linea.upper().startswith(".PROGRAM"):
-            return Resultado(
-                "Cargar programas al controlador desde el IDLE todavía no está soportado.\n"
-                "Crea el programa en el proyecto de ACE (V+ Module) y ejecútalo aquí con EXECUTE nombre.",
-                ok=False, tipo="error")
+            return self._guardar_bloque(linea)
         partes = linea.split(None, 1)
         cmd = partes[0].upper()
         try:
@@ -154,6 +152,20 @@ class BackendAce:
             return Resultado(f"Error: {e}", ok=False, tipo="error")
         except Exception as e:  # noqa: BLE001 - errores de .NET / red
             return Resultado(f"Error de comunicación: {e}", ok=False, tipo="error")
+
+    def _guardar_bloque(self, bloque: str) -> Resultado:
+        """Un .PROGRAM ... .END escrito en la consola va a la memoria del controlador."""
+        lineas = bloque.splitlines()
+        try:
+            nombre = nombre_del_programa(lineas)
+            errores = self.guardar_programa(lineas)
+        except (ValueError, VPlusError) as e:
+            return Resultado(f"No se guardó: {e}", ok=False, tipo="error")
+        if errores:
+            return Resultado(f"Programa {nombre} guardado en el controlador, con errores de sintaxis en "
+                             f"la línea {', '.join(map(str, errores))}. Ábrelo con /programa {nombre}",
+                             ok=False, tipo="error")
+        return Resultado(f"Programa {nombre} guardado en el controlador. Ejecútalo con EXECUTE {nombre}")
 
     def _do(self, instruccion: str) -> Resultado:
         """DO que espera a que termine y revisa ERROR(0) (AceRobot.do)."""

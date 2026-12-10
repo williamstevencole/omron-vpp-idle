@@ -18,7 +18,7 @@ def idle():
 
 
 def salida(idle):
-    return idle.consola.export_text()
+    return idle.consola.export_text(clear=False)
 
 
 def test_comandos_registrados():
@@ -82,3 +82,87 @@ def test_dibujo_sin_deformarse(animo, variante):
     cubo.poner(animo)
     filas = cubo.dibujo(**variante).plain.split("\n")
     assert len({len(f) for f in filas}) == 1, filas
+
+
+# ---------------------------------------------------------------------------
+# /programa y /cargar
+# ---------------------------------------------------------------------------
+class EditorFalso:
+    """Simula al usuario: agrega una línea antes de .END y guarda."""
+    abiertos = []
+
+    def __init__(self, titulo, lineas, guardar, destino="", cubo=None):
+        self.lineas, self.guardar, self.destino = lineas, guardar, destino
+        EditorFalso.abiertos.append(self)
+
+    def correr(self):
+        from vplus_idle.editor import ResultadoEditor
+        texto = self.lineas[:-1] + ["    OPENI", ".END"]
+        self.errores = self.guardar(texto)
+        return ResultadoEditor(True, texto)
+
+
+@pytest.fixture
+def con_editor_falso(idle, monkeypatch):
+    from vplus_idle.consola import comandos
+    EditorFalso.abiertos = []
+    monkeypatch.setattr(comandos, "Editor", EditorFalso)
+    idle.sesion = object()  # "hay terminal"
+    return idle
+
+
+def test_programa_lista_el_simulador(idle):
+    ejecutar_comando(idle, "/programa")
+    assert "No hay programas" in salida(idle)
+    idle.backend.guardar_programa([".PROGRAM pick()", ".END"])
+    ejecutar_comando(idle, "/programa")
+    assert "Programas del simulador" in salida(idle) and "pick" in salida(idle)
+
+
+def test_programa_lista_los_modulos_de_ace(idle, robot_falso):
+    ejecutar_comando(idle, "/conectar 1020")
+    ejecutar_comando(idle, "/programa")
+    assert "V+ Modules del controlador" in salida(idle)
+    assert "program0" in salida(idle)
+
+
+def test_programa_sin_terminal_avisa(idle):
+    ejecutar_comando(idle, "/programa pick")
+    assert "necesita una terminal" in salida(idle)
+
+
+def test_programa_nuevo_en_el_simulador(con_editor_falso):
+    idle = con_editor_falso
+    ejecutar_comando(idle, "/programa pick")
+    ed = EditorFalso.abiertos[0]
+    assert ed.lineas[0] == ".PROGRAM pick()"      # plantilla
+    assert ed.destino == "simulador"
+    assert "    OPENI" in idle.backend.leer_programa("pick")
+    assert "Programa pick guardado en simulador" in salida(idle)
+
+
+def test_programa_existente_en_ace(con_editor_falso, robot_falso):
+    idle = con_editor_falso
+    ejecutar_comando(idle, "/conectar 1020")
+    ejecutar_comando(idle, "/programa program0")
+    ed = EditorFalso.abiertos[0]
+    assert ed.lineas[1] == "        MOVE pick"     # lo leyó del controlador
+    assert ed.destino == "ACE · módulo program0"
+    assert robot_falso[0].programas["program0"][-2] == "    OPENI"
+
+
+def test_programa_nuevo_en_ace_va_a_su_modulo(con_editor_falso, robot_falso):
+    idle = con_editor_falso
+    ejecutar_comando(idle, "/conectar 1020")
+    ejecutar_comando(idle, "/programa paletizar celda1")
+    assert EditorFalso.abiertos[0].destino == "ACE · módulo celda1"
+    assert robot_falso[0].modulos_["celda1"] == ["paletizar"]
+
+
+def test_cargar_archivo_en_ace(idle, robot_falso):
+    from pathlib import Path
+    ejemplo = Path(__file__).resolve().parent.parent / "ejemplos" / "ejemplo.v2"
+    ejecutar_comando(idle, "/conectar 1020")
+    ejecutar_comando(idle, f"/cargar {ejemplo}")
+    assert robot_falso[0].modulos_["ejemplo"] == ["pick", "dejar"]
+    assert "Programa pick cargado en el módulo ejemplo" in salida(idle)

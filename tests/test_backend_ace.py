@@ -49,9 +49,15 @@ def test_execute_con_error(backend_ace, robot_falso):
     assert not r.ok and "-610" in r.texto
 
 
-def test_programa_no_se_carga_al_controlador(backend_ace):
-    r = backend_ace.ejecutar(".PROGRAM x()\n.END")
-    assert not r.ok and "EXECUTE" in r.texto
+def test_programa_escrito_en_la_consola_va_al_controlador(backend_ace, robot_falso):
+    r = backend_ace.ejecutar(".PROGRAM x()\n    MOVE p1\n.END")
+    assert r.ok and "guardado en el controlador" in r.texto
+    assert robot_falso[0].programas["x"][1] == "    MOVE p1"
+
+
+def test_programa_con_error_escrito_en_la_consola(backend_ace):
+    r = backend_ace.ejecutar(".PROGRAM x()\n    MOVE (\n.END")
+    assert not r.ok and "línea 2" in r.texto
 
 
 def test_velocidad_y_parar(backend_ace, robot_falso):
