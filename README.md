@@ -66,14 +66,16 @@ V+ ❯ /ace                  # ¿ACE abierto? ¿proyecto en emulación online? �
 V+ ❯ /conectar             # conecta al emulador (detecta el port offset solo)
 V+ ❯ WHERE                 # comando de monitor, tal cual
 V+ ❯ MOVE TRANS(250,0,150,0,180,180)   # instrucción: se manda como DO y espera a que termine
-V+ ❯ EXECUTE pick          # corre un programa del proyecto de ACE y espera a que termine
+V+ ❯ /programa             # lista los V+ Modules del proyecto y sus programas
+V+ ❯ /programa pick        # abre pick en el editor (o lo crea); Ctrl+S lo guarda en el controlador
+V+ ❯ EXECUTE pick          # corre el programa y espera a que termine
 V+ ❯ /estado               # potencia, velocidad y posición
 V+ ❯ /parar                # ABORT 0 (también Ctrl+C mientras algo corre)
 ```
 
 `/ayuda` muestra todos los comandos: `/conectar real <IP>`, `/desconectar`, `/donde`, `/alcance`, `/velocidad`, `/potencia`, `/panico`, ... La barra inferior muestra la posición del robot en vivo.
 
-Los programas (`.PROGRAM`) se crean en el proyecto de ACE (V+ Module) y se ejecutan desde la consola con `EXECUTE`. Cargarlos desde la consola al controlador todavía no está soportado (en el simulador sí).
+Los programas viven en los V+ Modules del proyecto de ACE. `/programa` los lista, los abre en un editor a pantalla completa y los guarda de vuelta en el controlador; `/cargar archivo.v2` sube todos los programas de un archivo. Lo guardado queda en la memoria del controlador: para conservarlo en el proyecto, guarda el proyecto en ACE.
 
 ## Uso desde Python
 

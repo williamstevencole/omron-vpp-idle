@@ -11,6 +11,7 @@ omron-vpp-idle/
 │   │   ├── robot.py          AceRobot: lo único que carga pythonnet y la DLL
 │   │   ├── errores.py        VPlusError
 │   │   ├── vplus.py          Constantes de V+: STATE(1), INRANGE, instrucciones
+│   │   ├── programas.py      Texto de programas y módulos (MDIRECTORY, ListP, plantilla)
 │   │   └── emulador.py       Detección de ACE y del port offset del emulador
 │   ├── robot_cli/            CLI de puntos guardados
 │   │   ├── __main__.py       Argumentos, conexión y bucle
@@ -25,8 +26,9 @@ omron-vpp-idle/
 │       │   ├── ejecucion.py  Correr V+ en un hilo, animación y Ctrl+C
 │       │   ├── completado.py Autocompletado
 │       │   └── estilos.py    Colores del prompt
+│       ├── editor/           Editor de programas a pantalla completa (/programa)
 │       ├── backends/         A quién se mandan las líneas de V+
-│       │   ├── base.py       Resultado y el contrato Backend
+│       │   ├── base.py       Resultado y los contratos Backend y ConProgramas
 │       │   ├── ace.py        BackendAce: el controlador por omron_ace
 │       │   └── simulador/    Intérprete local de V+ y sus expresiones
 │       └── mascota/          Cubo
@@ -67,7 +69,7 @@ omron-vpp-idle/
 
 ## Flujo de trabajo con git
 
-- **Una rama por tema**, a partir de `main`: `feat/...`, `fix/...`, `refactor/...`, `docs/...`. Se integra a `main` con un pull request.
+- **Se trabaja en `main`** con commits chicos; el push lo hace quien mantiene el repo. Para un cambio grande o experimental conviene una rama (`feat/...`, `fix/...`) y un pull request.
 - **Commits chicos** que dejan el proyecto funcionando, con [Conventional Commits](https://www.conventionalcommits.org/es/) en español:
 
   | Tipo | Para |
