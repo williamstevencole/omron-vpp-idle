@@ -62,4 +62,5 @@ def evaluar(expr: str, variables: dict):
             raise NameError(f"Función desconocida: {f}")
         raise SyntaxError("Expresión no soportada")
 
-    return _ev(ast.parse(_a_python(expr.strip()), mode="eval"))
+    # strip() después de convertir: "NOT x" queda como " not x" y ast lo toma como indentación
+    return _ev(ast.parse(_a_python(expr.strip()).strip(), mode="eval"))

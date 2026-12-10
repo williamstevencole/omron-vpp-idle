@@ -215,6 +215,7 @@ class Simulador:
         if nombre not in self.programas:
             raise NameError(f"Programa no encontrado: {nombre}")
         salida = []
+        self._pasos = 0  # cuenta TODA la ejecución, incluidas las vueltas de WHILE/FOR
         self._correr(self.programas[nombre], salida, profundidad=0)
         salida.append(f"Programa {nombre} terminado.")
         return Resultado("\n".join(salida), tipo="movimiento")
@@ -241,14 +242,19 @@ class Simulador:
             i += 1
         raise SyntaxError("Bloque sin END")
 
+    MAX_PASOS = 10000
+
+    def _contar_paso(self):
+        self._pasos = getattr(self, "_pasos", 0) + 1
+        if self._pasos > self.MAX_PASOS:
+            raise ValueError(f"Programa detenido: más de {self.MAX_PASOS} pasos (¿ciclo infinito?)")
+
     def _correr(self, lineas, salida, profundidad):
         if profundidad > 20:
             raise ValueError("Demasiada anidación / recursión")
-        i, pasos = 0, 0
+        i = 0
         while i < len(lineas):
-            pasos += 1
-            if pasos > 10000:
-                raise ValueError("Programa detenido: más de 10000 pasos (¿ciclo infinito?)")
+            self._contar_paso()
             linea = lineas[i].split(";", 1)[0].strip()
             u = linea.upper()
             if not linea:
@@ -267,6 +273,7 @@ class Simulador:
                     raise SyntaxError(f"WHILE mal formado: {linea}")
                 cuerpo, _, sig = self._bloque(lineas, i)
                 while evaluar(cond.group(1), self.variables):
+                    self._contar_paso()  # un WHILE con cuerpo vacío también debe cortarse
                     self._correr(cuerpo, salida, profundidad + 1)
                 i = sig
                 continue
