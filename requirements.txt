@@ -1,1 +1,3 @@
-﻿pythonnet>=3.0
+# Instala el proyecto en modo editable con la conexion a ACE (pythonnet).
+# Para desarrollo: pip install -e ".[ace,dev]"
+-e .[ace]

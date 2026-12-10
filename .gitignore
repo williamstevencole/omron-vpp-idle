@@ -3,3 +3,8 @@ __pycache__/
 
 # Puntos guardados desde el CLI (dependen de cada celda/robot)
 points_*.json
+
+# Empaquetado y pruebas
+*.egg-info/
+build/
+.pytest_cache/

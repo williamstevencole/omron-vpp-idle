@@ -31,7 +31,7 @@ Un robot industrial puede lastimar a una persona. Antes de mover un robot real d
 ### 3. Conectar
 
 ```bash
-.venv/Scripts/python.exe robot_cli.py --real --ip <IP_DEL_CONTROLADOR>
+.venv/Scripts/python.exe -m robot_cli --real --ip <IP_DEL_CONTROLADOR>
 ```
 
 Con `--real`, el CLI hace esto:

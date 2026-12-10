@@ -1,9 +1,9 @@
-# 6. API de Python (`ace_robot.py`)
+# 6. API de Python (`omron_ace`)
 
 ## Uso básico
 
 ```python
-from ace_robot import AceRobot, VPlusError
+from omron_ace import AceRobot, VPlusError
 
 with AceRobot() as r:                         # emulador: 127.0.0.1, offset 2020
     print(r.where())                          # (x, y, z, yaw, pitch, roll)
@@ -110,6 +110,6 @@ O abre `ACE API Reference Manual.chm` y busca `ActiveVLink`.
 ## Detalles técnicos
 
 - `pythonnet.load("netfx")` se tiene que llamar **antes** de `import clr`. ACE es .NET Framework, no .NET Core.
-- pythonnet encuentra las DLL porque `ace_robot.py` agrega las carpetas de ACE a `sys.path`.
+- pythonnet encuentra las DLL porque `omron_ace/robot.py` agrega las carpetas de ACE a `sys.path`. Importar `omron_ace` no carga pythonnet: se carga recién al pedir `AceRobot`.
 - Los parámetros `out` de .NET vuelven como una tupla en Python: `rc, salida = link.SendString(cmd, "")`.
 - **No uses PowerShell para cargar la DLL** con un manejador `AssemblyResolve` escrito en PowerShell. ActiveVLink dispara eventos en otros hilos y el proceso muere con `StackOverflowException` **(probado)**. Python con pythonnet no tiene ese problema.

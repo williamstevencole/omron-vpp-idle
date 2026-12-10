@@ -17,7 +17,7 @@ Datos del manual de ACE (sección 1-4-1) que conviene saber:
 3. Corre el CLI:
 
    ```bash
-   .venv/Scripts/python.exe robot_cli.py
+   .venv/Scripts/python.exe -m robot_cli
    ```
 
    Equivale a `--sim --ip 127.0.0.1 --offset 2020`.
@@ -32,10 +32,10 @@ Para ver el offset del emulador que está corriendo:
 (Get-CimInstance Win32_Process -Filter "Name='ACEEmulator.exe'").CommandLine
 ```
 
-En la salida busca `--portoffset=NNNN` y pásalo al CLI:
+En la salida busca `portoffset=NNNN` y pásalo al CLI. En ACE 4.8 aparece sin guiones, por ejemplo `... ACEEmulator.exe silent=yes com=0 portoffset=1020 root=...`. En otra PC el offset fue **1020**, no 2020: no lo des por fijo. La consola `vplus_idle` lo detecta sola con `/ace` y `/conectar`.
 
 ```bash
-.venv/Scripts/python.exe robot_cli.py --offset NNNN
+.venv/Scripts/python.exe -m robot_cli --offset NNNN
 ```
 
 Para ver qué puertos tiene abiertos:

@@ -1,5 +1,5 @@
 """Prueba: conecta al emulador de ACE y mueve el robot por unos puntos."""
-from ace_robot import AceRobot
+from omron_ace import AceRobot
 
 with AceRobot() as r:
     print("Posicion inicial:", r.where())

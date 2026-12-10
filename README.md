@@ -35,23 +35,50 @@ python -m venv .venv
 Para usar el **emulador**, ACE debe estar abierto y online con un controlador emulado:
 
 ```bash
-.venv/Scripts/python.exe robot_cli.py
+.venv/Scripts/python.exe -m robot_cli
 ```
 
 Con un **robot real** se pide una confirmación antes de conectar y la velocidad arranca en 10 %:
 
 ```bash
-.venv/Scripts/python.exe robot_cli.py --real --ip <IP_DEL_CONTROLADOR>
+.venv/Scripts/python.exe -m robot_cli --real --ip <IP_DEL_CONTROLADOR>
 ```
 
-> En PowerShell usa `\` en lugar de `/`: `.\.venv\Scripts\python.exe robot_cli.py`.
+> En PowerShell usa `\` en lugar de `/`: `.\.venv\Scripts\python.exe -m robot_cli`.
+
+> `robot_cli` usa el offset 2020 por defecto; si tu emulador usa otro, pásalo con `--offset NNNN`. La consola lo detecta sola con `/ace`.
 
 Dentro del CLI, escribe `ayuda` para ver todos los comandos: `guardar`, `<nombre>`, `mover`, `rel`, `alcance`, `donde`, `lista`, `velocidad`, `v+`, ...
+
+## Consola V+ IDLE
+
+Consola interactiva para escribir V+ directamente, con colores, autocompletado, historial y una mascota (Cubo). Arranca en un **simulador** local; para trabajar con Omron, **ACE debe estar abierto con un proyecto en emulación online** (o un robot real en la red).
+
+```powershell
+.\.venv\Scripts\vplus-idle.exe          # simulador
+.\.venv\Scripts\vplus-idle.exe --ace    # conecta al emulador de ACE al arrancar
+```
+
+Lo que empieza con `/` lo atiende la consola; todo lo demás es V+ y va al controlador:
+
+```
+V+ ❯ /ace                  # ¿ACE abierto? ¿proyecto en emulación online? ¿qué offset?
+V+ ❯ /conectar             # conecta al emulador (detecta el port offset solo)
+V+ ❯ WHERE                 # comando de monitor, tal cual
+V+ ❯ MOVE TRANS(250,0,150,0,180,180)   # instrucción: se manda como DO y espera a que termine
+V+ ❯ EXECUTE pick          # corre un programa del proyecto de ACE y espera a que termine
+V+ ❯ /estado               # potencia, velocidad y posición
+V+ ❯ /parar                # ABORT 0 (también Ctrl+C mientras algo corre)
+```
+
+`/ayuda` muestra todos los comandos: `/conectar real <IP>`, `/desconectar`, `/donde`, `/alcance`, `/velocidad`, `/potencia`, `/panico`, ... La barra inferior muestra la posición del robot en vivo.
+
+Los programas (`.PROGRAM`) se crean en el proyecto de ACE (V+ Module) y se ejecutan desde la consola con `EXECUTE`. Cargarlos desde la consola al controlador todavía no está soportado (en el simulador sí).
 
 ## Uso desde Python
 
 ```python
-from ace_robot import AceRobot
+from omron_ace import AceRobot
 
 with AceRobot() as r:              # emulador; robot real: AceRobot("IP", port_offset=0)
     print(r.where())
@@ -63,10 +90,12 @@ with AceRobot() as r:              # emulador; robot real: AceRobot("IP", port_o
 
 | Archivo | Descripción |
 |---|---|
-| [`ace_robot.py`](ace_robot.py) | Librería: clase `AceRobot`. |
-| [`robot_cli.py`](robot_cli.py) | CLI interactivo con puntos guardados. |
-| [`demo_move.py`](demo_move.py) | Demo mínima: mueve el robot por cuatro puntos. |
-| [`docs/`](docs/README.md) | Documentación completa. |
+| [`src/omron_ace/`](src/omron_ace/) | Librería (API): clase `AceRobot` y detección del emulador. |
+| [`src/robot_cli/`](src/robot_cli/) | CLI interactivo con puntos guardados (`robot-cli`). |
+| [`src/vplus_idle/`](src/vplus_idle/) | Consola interactiva V+ IDLE (`vplus-idle`). |
+| [`ejemplos/`](ejemplos/) | `demo_move.py` y un programa V+ de ejemplo. |
+| [`tests/`](tests/) | Pruebas con `pytest`; no necesitan ACE. |
+| [`docs/`](docs/README.md) | Documentación completa. Organización del código: [Arquitectura](docs/13-arquitectura.md). |
 
 ## Documentación
 
@@ -83,6 +112,8 @@ with AceRobot() as r:              # emulador; robot real: AceRobot("IP", port_o
 | [Robot i4-350L](docs/09-robot-i4-350L.md) | Espacio de trabajo medido |
 | [Solución de problemas](docs/10-solucion-de-problemas.md) | Problemas frecuentes |
 | [Próximos pasos](docs/11-proximos-pasos.md) | Ideas y pendientes |
+| [Consola V+ IDLE](docs/12-consola.md) | Comandos `/`, simulador y conexión con ACE |
+| [Arquitectura](docs/13-arquitectura.md) | Carpetas, cómo extender y flujo de commits |
 
 ## Estado
 

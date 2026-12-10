@@ -1,4 +1,4 @@
-# 5. Uso del CLI (`robot_cli.py`)
+# 5. Uso del CLI (`robot_cli`)
 
 CLI interactivo para mover el robot, guardar puntos con nombre y volver a ellos con solo escribir el nombre.
 
@@ -6,10 +6,10 @@ CLI interactivo para mover el robot, guardar puntos con nombre y volver a ellos 
 
 ```bash
 # Emulador de ACE (por defecto)
-.venv/Scripts/python.exe robot_cli.py
+.venv/Scripts/python.exe -m robot_cli
 
 # Robot real
-.venv/Scripts/python.exe robot_cli.py --real --ip 192.168.0.10
+.venv/Scripts/python.exe -m robot_cli --real --ip 192.168.0.10
 ```
 
 (La IP es solo un ejemplo. Usa la de tu controlador.)

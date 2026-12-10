@@ -1,0 +1,69 @@
+"""Ejecutar una línea en el backend sin congelar la consola.
+
+El backend corre en un hilo; mientras tanto Cubo se anima. Si responde
+rápido (como el simulador) no se muestra la animación para no parpadear.
+"""
+
+import threading
+import time
+
+from rich.live import Live
+from rich.text import Text
+
+from ..backends import BackendAce, Resultado
+
+ESPERA_ANTES_DE_ANIMAR = 0.15  # s
+INTERVALO_CUADRO = 0.15        # s
+
+
+def cuadro_trabajando(idle, linea, n, segundos):
+    """Un cuadro de la animación: el LED parpadea y Cubo pestañea de vez en cuando."""
+    info = Text()
+    info.append("Ejecutando ", style="dim")
+    info.append(linea.splitlines()[0][:60], style="bold")
+    info.append(f"\n{'·' * (n % 4)}{' ' * (3 - n % 4)} {segundos:4.1f} s", style="yellow")
+    return idle.con_cubo(
+        info, "trabajando", cara=False,
+        led_encendido=n % 2 == 0,
+        ojos="cerrado" if n % 12 == 11 else None,
+    )
+
+
+def ejecutar(idle, linea) -> Resultado:
+    """Manda la línea al backend en un hilo y anima a Cubo mientras espera."""
+    caja = {}
+
+    def trabajo():
+        try:
+            caja["r"] = idle.backend.ejecutar(linea)
+        except Exception as e:  # noqa: BLE001 - se muestra al usuario
+            caja["r"] = Resultado(f"Error inesperado: {e}", ok=False, tipo="error")
+
+    idle.cubo.poner("trabajando")
+    hilo = threading.Thread(target=trabajo, daemon=True)
+    hilo.start()
+    hilo.join(ESPERA_ANTES_DE_ANIMAR)
+    if hilo.is_alive() and idle.consola.is_terminal:
+        t0, n = time.time(), 0
+        with Live(cuadro_trabajando(idle, linea, 0, 0.0), console=idle.consola,
+                  transient=True, auto_refresh=False) as live:
+            while hilo.is_alive():
+                hilo.join(INTERVALO_CUADRO)
+                n += 1
+                live.update(cuadro_trabajando(idle, linea, n, time.time() - t0), refresh=True)
+    hilo.join()
+    return caja["r"]
+
+
+def interrumpir(idle):
+    """Ctrl+C mientras corre un comando: con ACE manda ABORT 0."""
+    idle.cubo.poner("normal")
+    if isinstance(idle.backend, BackendAce):
+        try:
+            idle.backend.detener()
+            idle.consola.print("[yellow](Ctrl+C) ABORT 0 enviado: el robot se detiene al terminar "
+                               "el movimiento actual. Para parar ya: /panico o el paro físico.[/]")
+        except Exception as e:  # noqa: BLE001
+            idle.mostrar_error(f"No pude mandar ABORT 0: {e}. ¡Usa el paro de emergencia!")
+    else:
+        idle.consola.print("[yellow](Ctrl+C) Comando interrumpido.[/]")

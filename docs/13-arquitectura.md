@@ -1,0 +1,83 @@
+# 13. Arquitectura
+
+## Organización
+
+```
+omron-vpp-idle/
+├── pyproject.toml            El paquete: dependencias y comandos (vplus-idle, robot-cli)
+├── requirements.txt          Atajo: instala el paquete en modo editable con [ace]
+├── src/
+│   ├── omron_ace/            API: hablar con controladores eV+ por ACE (sin interfaz)
+│   │   ├── robot.py          AceRobot: lo único que carga pythonnet y la DLL
+│   │   ├── errores.py        VPlusError
+│   │   ├── vplus.py          Constantes de V+: STATE(1), INRANGE, instrucciones
+│   │   └── emulador.py       Detección de ACE y del port offset del emulador
+│   ├── robot_cli/            CLI de puntos guardados
+│   │   ├── __main__.py       Argumentos, conexión y bucle
+│   │   ├── comandos.py       Lo que hace cada línea (guardar, ir, mover...)
+│   │   └── puntos.py         Archivo JSON de puntos
+│   └── vplus_idle/           Consola V+ IDLE
+│       ├── __main__.py       Argumentos (--ace, --real)
+│       ├── lenguaje.py       Palabras clave y colores de V+
+│       ├── consola/          La interfaz
+│       │   ├── app.py        El bucle: leer → decidir → mostrar
+│       │   ├── comandos.py   Los comandos / (registro con decorador)
+│       │   ├── ejecucion.py  Correr V+ en un hilo, animación y Ctrl+C
+│       │   ├── completado.py Autocompletado
+│       │   └── estilos.py    Colores del prompt
+│       ├── backends/         A quién se mandan las líneas de V+
+│       │   ├── base.py       Resultado y el contrato Backend
+│       │   ├── ace.py        BackendAce: el controlador por omron_ace
+│       │   └── simulador/    Intérprete local de V+ y sus expresiones
+│       └── mascota/          Cubo
+│           ├── sprites.py    Datos: paleta, ojos, ánimos, brazos, pinza
+│           └── cubo.py       Arma el dibujo con esos datos
+├── tests/                    pytest, con un robot falso (no necesita ACE)
+├── ejemplos/                 demo_move.py, ejemplo.v2
+└── docs/
+```
+
+## Reglas
+
+1. **Las dependencias van en una sola dirección:** `vplus_idle` → `omron_ace` ← `robot_cli`. `omron_ace` no importa nada de las interfaces. Así se puede escribir otra interfaz (gráfica, web) sin tocar la API.
+2. **Solo `omron_ace/robot.py` carga pythonnet y la DLL.** El resto se importa sin ACE, para que el simulador y las pruebas funcionen en cualquier PC. Por eso `BackendAce` importa `omron_ace.robot` recién al conectar.
+3. **La consola no sabe a quién le habla.** Todo backend cumple `backends.base.Backend`: `ejecutar(linea) -> Resultado` y `estado_corto()`. `estado_corto()` se llama dos veces por segundo para la barra, así que no debe consultar al controlador: usa valores en caché.
+4. **Un archivo, una responsabilidad.** Si un archivo pasa de ~300 líneas o mezcla dos temas, es momento de dividirlo.
+
+## Cómo extender
+
+| Quiero... | Dónde |
+|---|---|
+| Un comando `/` nuevo | Una función con `@comando(...)` en `vplus_idle/consola/comandos.py`. La ayuda y el autocompletado se actualizan solos. |
+| Otra función del robot | Un método en `omron_ace/robot.py` (ver [API de Python](06-api-python.md#agregar-una-función-nueva)) y, si hace falta, un método en `BackendAce`. |
+| Otro destino para los comandos (otro controlador, un socket...) | Una clase en `vplus_idle/backends/` que cumpla `Backend`. |
+| Más V+ en el simulador | `backends/simulador/interprete.py` (`_despachar` para el monitor, `_instruccion` para programas). |
+| Un ánimo o pose nueva de Cubo | `vplus_idle/mascota/sprites.py`. |
+| Otra interfaz (gráfica, web) | Un paquete nuevo en `src/` que use `omron_ace`. Leer la posición con un temporizador y mover en un hilo, como hace `BackendAce`. |
+| Una constante o código de V+ | `omron_ace/vplus.py`. |
+
+## Pruebas
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -e ".[ace,dev]"
+.\.venv\Scripts\python.exe -m pytest
+```
+
+`tests/conftest.py` tiene `RobotFalso`, que imita a `AceRobot` según lo documentado del emulador (un `DO` fuera de alcance lanza `-610`, `state(1)` vale 4, etc.). Toda función nueva de la consola o de `BackendAce` debería tener su prueba ahí. Lo que solo se puede comprobar con ACE (por ejemplo, la DLL) se prueba a mano con el emulador y se marca **(probado)** en los docs.
+
+## Flujo de trabajo con git
+
+- **Una rama por tema**, a partir de `main`: `feat/...`, `fix/...`, `refactor/...`, `docs/...`. Se integra a `main` con un pull request.
+- **Commits chicos** que dejan el proyecto funcionando, con [Conventional Commits](https://www.conventionalcommits.org/es/) en español:
+
+  | Tipo | Para |
+  |---|---|
+  | `feat` | Una función nueva |
+  | `fix` | Un error corregido |
+  | `refactor` | Reorganizar sin cambiar el comportamiento |
+  | `test` | Pruebas |
+  | `docs` | Documentación |
+  | `build` / `chore` | Empaquetado, dependencias, configuración |
+
+  Con un alcance opcional: `feat(consola): ...`, `fix(simulador): ...`, `refactor(api): ...`. El cuerpo explica **por qué**, no solo qué.
+- **Antes de cada commit:** `pytest` en verde y, si se tocó la conexión, una prueba a mano con el emulador.
