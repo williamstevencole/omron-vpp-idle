@@ -48,6 +48,31 @@ Con un **robot real** se pide una confirmación antes de conectar y la velocidad
 
 Dentro del CLI, escribe `ayuda` para ver todos los comandos: `guardar`, `<nombre>`, `mover`, `rel`, `alcance`, `donde`, `lista`, `velocidad`, `v+`, ...
 
+## Consola V+ IDLE
+
+Consola interactiva para escribir V+ directamente, con colores, autocompletado, historial y una mascota (Cubo). Arranca en un **simulador** local; para trabajar con Omron, **ACE debe estar abierto con un proyecto en emulación online** (o un robot real en la red).
+
+```powershell
+.\.venv\Scripts\python.exe -m vplus_idle          # simulador
+.\.venv\Scripts\python.exe -m vplus_idle --ace    # conecta al emulador de ACE al arrancar
+```
+
+Lo que empieza con `/` lo atiende la consola; todo lo demás es V+ y va al controlador:
+
+```
+V+ ❯ /ace                  # ¿ACE abierto? ¿proyecto en emulación online? ¿qué offset?
+V+ ❯ /conectar             # conecta al emulador (detecta el port offset solo)
+V+ ❯ WHERE                 # comando de monitor, tal cual
+V+ ❯ MOVE TRANS(250,0,150,0,180,180)   # instrucción: se manda como DO y espera a que termine
+V+ ❯ EXECUTE pick          # corre un programa del proyecto de ACE y espera a que termine
+V+ ❯ /estado               # potencia, velocidad y posición
+V+ ❯ /parar                # ABORT 0 (también Ctrl+C mientras algo corre)
+```
+
+`/ayuda` muestra todos los comandos: `/conectar real <IP>`, `/desconectar`, `/donde`, `/alcance`, `/velocidad`, `/potencia`, `/panico`, ... La barra inferior muestra la posición del robot en vivo.
+
+Los programas (`.PROGRAM`) se crean en el proyecto de ACE (V+ Module) y se ejecutan desde la consola con `EXECUTE`. Cargarlos desde la consola al controlador todavía no está soportado (en el simulador sí).
+
 ## Uso desde Python
 
 ```python
@@ -66,6 +91,7 @@ with AceRobot() as r:              # emulador; robot real: AceRobot("IP", port_o
 | [`ace_robot.py`](ace_robot.py) | Librería: clase `AceRobot`. |
 | [`robot_cli.py`](robot_cli.py) | CLI interactivo con puntos guardados. |
 | [`demo_move.py`](demo_move.py) | Demo mínima: mueve el robot por cuatro puntos. |
+| [`vplus_idle/`](vplus_idle/) | Consola interactiva V+ (V+ IDLE): simulador y conexión con ACE. `python -m vplus_idle` |
 | [`docs/`](docs/README.md) | Documentación completa. |
 
 ## Documentación
