@@ -88,3 +88,10 @@ def test_execute_recupera_el_robot_al_terminar(backend_ace, robot_falso):
     robot = robot_falso[0]
     backend_ace.ejecutar("EXECUTE programa1")
     assert robot.enviados[-1] == "take_robot"
+
+
+def test_cerrar_detiene_el_hilo_de_la_barra(backend_ace, robot_falso):
+    assert backend_ace._vigia.is_alive()
+    backend_ace.cerrar()
+    assert not backend_ace._vigia.is_alive()
+    assert robot_falso[0].cerrado

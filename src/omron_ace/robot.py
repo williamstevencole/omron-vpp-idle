@@ -34,15 +34,23 @@ class AceRobot:
         # Un solo comando a la vez por el enlace: permite leer la posicion desde otro
         # hilo (por ejemplo, una interfaz) mientras se espera a que termine un movimiento.
         self._lock = threading.RLock()
+        self._closed = False
         self.link = ActiveVLink()
         self.link.OpenEthernet(ip, port_offset)
         # El robot tiene que estar "attached" a la tarea del monitor (tarea 0) para moverse con DO.
         self.take_robot()
 
     # --- bajo nivel ---------------------------------------------------------
+    def _check_open(self):
+        """Despues de close() no se toca la DLL: un hilo que siguiera llamandola
+        mientras Python se apaga tumba el proceso con una excepcion de .NET."""
+        if self._closed:
+            raise VPlusError("La conexión con el controlador está cerrada")
+
     def command(self, text):
         """Manda un comando de monitor V+ y devuelve lo que imprime."""
         with self._lock:
+            self._check_open()
             rc, out = self.link.SendString(text, "")
             if rc < 0:
                 raise VPlusError(f"{text!r} -> {rc} {self.link.GetErrorString(rc)}")
@@ -83,6 +91,7 @@ class AceRobot:
 
     def _kill0(self):
         with self._lock:
+            self._check_open()
             try:
                 self.link.Kill(0)
             except Exception:  # noqa: BLE001 - la tarea esta ejecutando o ya estaba vacia
@@ -100,10 +109,12 @@ class AceRobot:
     def where(self):
         """(x, y, z, yaw, pitch, roll) en mm/grados."""
         with self._lock:
+            self._check_open()
             return tuple(float(v) for v in self.link.WhereWorld(self.robot).ToString().split())
 
     def joints(self):
         with self._lock:
+            self._check_open()
             return tuple(float(v) for v in self.link.WhereJoint(self.robot).ToString().split(","))
 
     def in_range(self, x, y, z, yaw=0.0, pitch=180.0, roll=180.0):
@@ -130,6 +141,7 @@ class AceRobot:
     def _net(self, accion, funcion, *args):
         """Llama a la DLL con el candado y convierte sus excepciones en VPlusError."""
         with self._lock:
+            self._check_open()
             try:
                 return funcion(*args)
             except Exception as e:  # noqa: BLE001 - VPException de .NET
@@ -189,7 +201,12 @@ class AceRobot:
         self.command("abort 0")
 
     def close(self):
+        """Espera a que termine la llamada en curso (el candado) y cierra. Es seguro
+        llamarlo mas de una vez."""
         with self._lock:
+            if self._closed:
+                return
+            self._closed = True
             self.link.Close()
 
     def __enter__(self):

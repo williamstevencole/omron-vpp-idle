@@ -9,7 +9,6 @@ funciona en una PC sin ACE.
 """
 
 import threading
-import time
 
 from omron_ace.errores import VPlusError
 from omron_ace.programas import nombre_del_programa
@@ -73,9 +72,10 @@ class BackendAce:
         self.estado = None
         self.pose = None
         self._ultimo_error = ""
-        self._vivo = True
+        self._parar = threading.Event()
         self.refrescar()
-        threading.Thread(target=self._vigilar, daemon=True).start()
+        self._vigia = threading.Thread(target=self._vigilar, daemon=True)
+        self._vigia.start()
 
     # -- estado ---------------------------------------------------------------
     def refrescar(self):
@@ -95,8 +95,7 @@ class BackendAce:
     def _vigilar(self):
         """Hilo: lee la posición en vivo (y cada tanto el estado) para la barra."""
         n = 0
-        while self._vivo:
-            time.sleep(self.INTERVALO_POSE)
+        while not self._parar.wait(self.INTERVALO_POSE):
             try:
                 self.pose = self.robot.where()
                 n += 1
@@ -229,7 +228,10 @@ class BackendAce:
         return texto
 
     def cerrar(self):
-        self._vivo = False
+        # Primero se detiene el hilo de la barra y se espera; después se cierra el
+        # enlace. Así ningún hilo queda llamando a la DLL cuando Python se apaga.
+        self._parar.set()
+        self._vigia.join(timeout=2 * self.INTERVALO_POSE + 1)
         try:
             self.robot.close()
         except Exception:  # noqa: BLE001
