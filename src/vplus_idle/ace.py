@@ -16,7 +16,6 @@ import sys
 import threading
 import time
 from dataclasses import dataclass, field
-from pathlib import Path
 
 from .backends import Resultado
 
@@ -92,12 +91,9 @@ def buscar_ace() -> EstadoAce:
 # Backend
 # ---------------------------------------------------------------------------
 def _cargar_ace_robot():
-    """Importa ace_robot.py (en la raíz del repo) solo cuando hace falta."""
-    raiz = str(Path(__file__).resolve().parent.parent)
-    if raiz not in sys.path:
-        sys.path.insert(0, raiz)
+    """Importa omron_ace.robot (pythonnet + DLL de ACE) solo cuando hace falta."""
     try:
-        import ace_robot
+        from omron_ace import robot as ace_robot
     except ModuleNotFoundError as e:
         if e.name in ("pythonnet", "clr"):
             raise ConnectionError("Falta pythonnet. Instálalo con: pip install -r requirements.txt") from e

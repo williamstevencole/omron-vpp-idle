@@ -1,8 +1,8 @@
 """CLI interactivo para mover un robot eV+ (emulador de ACE o robot real).
 
 Ejemplos:
-    python robot_cli.py                          # emulador de ACE (127.0.0.1, offset 2020)
-    python robot_cli.py --real --ip 192.168.0.1  # robot real (offset 0, velocidad baja)
+    python -m robot_cli                          # emulador de ACE (127.0.0.1, offset 2020)
+    python -m robot_cli --real --ip 192.168.0.1  # robot real (offset 0, velocidad baja)
 
 Dentro del CLI:
     guardar casa     -> guarda la posicion actual como "casa"
@@ -16,7 +16,7 @@ import shlex
 import sys
 from pathlib import Path
 
-from ace_robot import AceRobot, VPlusError
+from omron_ace.robot import AceRobot, VPlusError
 
 AYUDA = """\
 Comandos:
