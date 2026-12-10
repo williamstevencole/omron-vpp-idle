@@ -146,6 +146,13 @@ class AceRobot:
         infos = self._net(f"MDirectory {module}", self.link.MDirectory, module) or []
         return [nombre_sin_firma(i.Name) for i in infos]
 
+    def module_of(self, name):
+        """El modulo donde esta el programa, o None si no existe."""
+        for m in self.modules(include_system=True):
+            if name.lower() in (p.lower() for p in self.programs(m.nombre)):
+                return m.nombre
+        return None
+
     def program_exists(self, name):
         return any(nombre_sin_firma(i.Name).lower() == name.lower()
                    for i in (self._net("Directory", self.link.Directory, name) or []))
@@ -159,10 +166,14 @@ class AceRobot:
         """Carga (o reemplaza) un programa en la memoria del controlador.
 
         lines: de .PROGRAM a .END. module: modulo al que se asigna (si no existe, se
-        crea); None lo deja donde estaba. Devuelve los numeros de linea que el
+        crea); None lo deja en el que estaba (uno nuevo va a "global"). Devuelve los numeros de linea que el
         controlador marco con error: el programa se guarda igual, como en ACE."""
         lines = [str(l) for l in lines]
         name = nombre_del_programa(lines)
+        if not module:
+            # Al reemplazar un programa, el controlador lo pasa al modulo "global"
+            # (probado en el emulador): se devuelve al modulo que tenia.
+            module = self.module_of(name)
         self._net(f"SendProgram {name}", self.link.SendProgram, name, lines)
         if module:
             self._net(f"Module {module}", self.link.Module, module, name)
