@@ -5,7 +5,7 @@
 ```
 ┌────────────┐   pythonnet    ┌──────────────────────────┐   red (ActiveV)   ┌──────────────────────┐
 │  Python    │ ─────────────> │ Ace.Communication.dll    │ ────────────────> │ Controlador eV+      │
-│ ace_robot  │  (.NET 4.x)    │ clase ActiveVLink        │   UDP/TCP         │ (emulador o real)    │
+│ omron_ace  │  (.NET 4.x)    │ clase ActiveVLink        │   UDP/TCP         │ (emulador o real)    │
 │ robot_cli  │                │ (viene instalada c/ ACE) │                   │  └─ robot (i4-350L)  │
 └────────────┘                └──────────────────────────┘                   └──────────────────────┘
 ```

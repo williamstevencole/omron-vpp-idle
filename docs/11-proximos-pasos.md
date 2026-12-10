@@ -5,9 +5,9 @@ Ideas para ampliar el proyecto, ordenadas más o menos de lo más simple a lo m�
 ## Pendientes conocidos
 
 - **Probar con un robot real.** Seguir la lista de [Robot real](04-robot-real.md).
-- **Botón de parar en el software.** Hoy `do()` bloquea hasta que termina el movimiento. Para poder detenerlo desde la interfaz, habría que esperar en un hilo aparte y exponer un `stop()` que mande `abort 0` (o `panic`).
+- ~~**Botón de parar en el software.**~~ Hecho: `AceRobot.stop()` manda `abort 0`, y en la consola `Ctrl+C`, `/parar` y `/panico` detienen el robot mientras el comando corre en otro hilo.
 - **Varios robots.** `--robot N` solo afecta la lectura de posición. Para moverlos habría que seleccionar el robot de la tarea 0, por ejemplo con `do select robot = N` (📖, no probado).
-- **Encontrar el offset del emulador automáticamente.** Leer `--portoffset` de la línea de comandos de `ACEEmulator.exe` (ver [emulador](03-emulador.md#el-port-offset)) en lugar de usar 2020 fijo.
+- **Encontrar el offset del emulador automáticamente.** Hecho en la consola (`omron_ace.emulador`, `/conectar`). Falta usarlo en `robot_cli`, que sigue con 2020 por defecto.
 - **Pinza.** `openi`/`closei` fallaron en el emulador (`ERROR(0) = -2`). Hay que configurar una pinza o salidas digitales en ACE y luego probar `OPEN`, `CLOSE` y `SIGNAL`.
 
 ## Funciones nuevas para el CLI

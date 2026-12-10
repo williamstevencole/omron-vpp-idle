@@ -7,7 +7,7 @@
 Estás en bash (Git Bash o MSYS2 UCRT64) y usaste barras invertidas. Usa `/`:
 
 ```bash
-.venv/Scripts/python.exe robot_cli.py
+.venv/Scripts/python.exe -m robot_cli
 ```
 
 Si el error muestra caracteres raros al inicio (como `$'\302\226...'`), se coló un carácter invisible al copiar y pegar. Escribe el comando a mano.
@@ -22,7 +22,7 @@ No se está usando el venv, o falta instalar las dependencias:
 
 ### `FileNotFoundException` / no encuentra `Ace.Communication`
 
-ACE no está instalado en `C:\Program Files\OMRON\ACE 4.8`. Cambia `ACE_BIN` en `ace_robot.py` por la carpeta `bin` de tu instalación.
+ACE no está instalado en `C:\Program Files\OMRON\ACE 4.8`. Define la variable de entorno `ACE_BIN` con la carpeta `bin` de tu instalación.
 
 ## Al conectar
 

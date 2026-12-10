@@ -35,16 +35,18 @@ python -m venv .venv
 Para usar el **emulador**, ACE debe estar abierto y online con un controlador emulado:
 
 ```bash
-.venv/Scripts/python.exe robot_cli.py
+.venv/Scripts/python.exe -m robot_cli
 ```
 
 Con un **robot real** se pide una confirmación antes de conectar y la velocidad arranca en 10 %:
 
 ```bash
-.venv/Scripts/python.exe robot_cli.py --real --ip <IP_DEL_CONTROLADOR>
+.venv/Scripts/python.exe -m robot_cli --real --ip <IP_DEL_CONTROLADOR>
 ```
 
-> En PowerShell usa `\` en lugar de `/`: `.\.venv\Scripts\python.exe robot_cli.py`.
+> En PowerShell usa `\` en lugar de `/`: `.\.venv\Scripts\python.exe -m robot_cli`.
+
+> `robot_cli` usa el offset 2020 por defecto; si tu emulador usa otro, pásalo con `--offset NNNN`. La consola lo detecta sola con `/ace`.
 
 Dentro del CLI, escribe `ayuda` para ver todos los comandos: `guardar`, `<nombre>`, `mover`, `rel`, `alcance`, `donde`, `lista`, `velocidad`, `v+`, ...
 
@@ -53,8 +55,8 @@ Dentro del CLI, escribe `ayuda` para ver todos los comandos: `guardar`, `<nombre
 Consola interactiva para escribir V+ directamente, con colores, autocompletado, historial y una mascota (Cubo). Arranca en un **simulador** local; para trabajar con Omron, **ACE debe estar abierto con un proyecto en emulación online** (o un robot real en la red).
 
 ```powershell
-.\.venv\Scripts\python.exe -m vplus_idle          # simulador
-.\.venv\Scripts\python.exe -m vplus_idle --ace    # conecta al emulador de ACE al arrancar
+.\.venv\Scripts\vplus-idle.exe          # simulador
+.\.venv\Scripts\vplus-idle.exe --ace    # conecta al emulador de ACE al arrancar
 ```
 
 Lo que empieza con `/` lo atiende la consola; todo lo demás es V+ y va al controlador:
@@ -76,7 +78,7 @@ Los programas (`.PROGRAM`) se crean en el proyecto de ACE (V+ Module) y se ejecu
 ## Uso desde Python
 
 ```python
-from ace_robot import AceRobot
+from omron_ace import AceRobot
 
 with AceRobot() as r:              # emulador; robot real: AceRobot("IP", port_offset=0)
     print(r.where())
@@ -88,11 +90,12 @@ with AceRobot() as r:              # emulador; robot real: AceRobot("IP", port_o
 
 | Archivo | Descripción |
 |---|---|
-| [`ace_robot.py`](ace_robot.py) | Librería: clase `AceRobot`. |
-| [`robot_cli.py`](robot_cli.py) | CLI interactivo con puntos guardados. |
-| [`demo_move.py`](demo_move.py) | Demo mínima: mueve el robot por cuatro puntos. |
-| [`vplus_idle/`](vplus_idle/) | Consola interactiva V+ (V+ IDLE): simulador y conexión con ACE. `python -m vplus_idle` |
-| [`docs/`](docs/README.md) | Documentación completa. |
+| [`src/omron_ace/`](src/omron_ace/) | Librería (API): clase `AceRobot` y detección del emulador. |
+| [`src/robot_cli/`](src/robot_cli/) | CLI interactivo con puntos guardados (`robot-cli`). |
+| [`src/vplus_idle/`](src/vplus_idle/) | Consola interactiva V+ IDLE (`vplus-idle`). |
+| [`ejemplos/`](ejemplos/) | `demo_move.py` y un programa V+ de ejemplo. |
+| [`tests/`](tests/) | Pruebas con `pytest`; no necesitan ACE. |
+| [`docs/`](docs/README.md) | Documentación completa. Organización del código: [Arquitectura](docs/13-arquitectura.md). |
 
 ## Documentación
 
@@ -109,6 +112,8 @@ with AceRobot() as r:              # emulador; robot real: AceRobot("IP", port_o
 | [Robot i4-350L](docs/09-robot-i4-350L.md) | Espacio de trabajo medido |
 | [Solución de problemas](docs/10-solucion-de-problemas.md) | Problemas frecuentes |
 | [Próximos pasos](docs/11-proximos-pasos.md) | Ideas y pendientes |
+| [Consola V+ IDLE](docs/12-consola.md) | Comandos `/`, simulador y conexión con ACE |
+| [Arquitectura](docs/13-arquitectura.md) | Carpetas, cómo extender y flujo de commits |
 
 ## Estado
 
