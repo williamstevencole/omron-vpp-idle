@@ -1,1 +1,6 @@
-﻿pythonnet>=3.0
+pythonnet>=3.0
+
+# Consola interactiva (vplus_idle)
+prompt_toolkit>=3.0
+rich>=13.0
+pygments>=2.15

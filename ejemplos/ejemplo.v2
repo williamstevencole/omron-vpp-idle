@@ -1,0 +1,23 @@
+.PROGRAM pick()
+    ; Toma piezas de una fila y las deja en un punto fijo
+    SPEED 30
+    READY
+    FOR i = 0 TO 2
+        SET pieza = TRANS(100 + i * 50, 450, 50, 0, 180, 0)
+        APPRO pieza, 50
+        OPENI
+        MOVES pieza
+        CLOSEI
+        DEPARTS 50
+        CALL dejar()
+    END
+    PRINT "Piezas movidas:", i
+.END
+
+.PROGRAM dejar()
+    SET destino = TRANS(-200, 300, 80, 0, 180, 0)
+    APPRO destino, 50
+    MOVES destino
+    OPENI
+    DEPARTS 50
+.END
