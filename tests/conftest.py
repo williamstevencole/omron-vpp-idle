@@ -1,0 +1,95 @@
+"""Fixtures comunes. RobotFalso imita a omron_ace.robot.AceRobot sin ACE ni pythonnet."""
+
+import sys
+import types
+
+import pytest
+
+import omron_ace
+from omron_ace.errores import VPlusError
+
+
+class LinkFalso:
+    def GetErrorString(self, codigo):
+        return {-610: "Location out of range"}.get(codigo, "error")
+
+
+class RobotFalso:
+    """Se comporta como el emulador según lo documentado en docs/01 y docs/07."""
+
+    def __init__(self, ip="127.0.0.1", port_offset=2020, robot=1):
+        self.ip, self.port_offset = ip, port_offset
+        self.pose = [250.0, 0.0, 150.0, 0.0, 180.0, 180.0]
+        self.velocidad = 50.0
+        self.error = 0
+        self.enviados = []
+        self.link = LinkFalso()
+        self.cerrado = False
+
+    def command(self, texto):
+        self.enviados.append(texto)
+        u = texto.upper()
+        if u.startswith("SPEED"):
+            self.velocidad = float(u.split()[1])
+            return ""
+        if u.startswith("FOO"):
+            return "*Unknown command*"
+        return f"(respuesta a {texto})"
+
+    def eval(self, expr):
+        return {"state(1)": 4.0, "speed(1)": self.velocidad,
+                "error(0)": float(self.error), "task(1,0)": 0.0}[expr]
+
+    def do(self, instruccion):
+        self.enviados.append(f"do {instruccion}")
+        if "9999" in instruccion:
+            raise VPlusError(f"{instruccion!r} -> -610 Location out of range")
+        self.pose[0] += 10
+
+    def wait_idle(self, timeout=30.0):
+        pass
+
+    def where(self):
+        return tuple(self.pose)
+
+    def joints(self):
+        return (-44.4, 88.8, 92.5, 44.4)
+
+    def in_range(self, x, y, z, *orientacion):
+        return [] if x < 500 else ["demasiado lejos"]
+
+    def speed(self, pct):
+        self.velocidad = float(pct)
+
+    def stop(self):
+        self.command("abort 0")
+
+    def close(self):
+        self.cerrado = True
+
+
+@pytest.fixture
+def robot_falso(monkeypatch):
+    """Reemplaza omron_ace.robot por un módulo con RobotFalso. Devuelve la lista
+    de robots creados, para revisar lo que se les mandó."""
+    creados = []
+
+    def fabrica(*args, **kwargs):
+        r = RobotFalso(*args, **kwargs)
+        creados.append(r)
+        return r
+
+    modulo = types.ModuleType("omron_ace.robot")
+    modulo.AceRobot, modulo.VPlusError = fabrica, VPlusError
+    monkeypatch.setitem(sys.modules, "omron_ace.robot", modulo)
+    monkeypatch.setattr(omron_ace, "robot", modulo, raising=False)
+    return creados
+
+
+@pytest.fixture
+def backend_ace(robot_falso):
+    from vplus_idle.backends import BackendAce
+
+    b = BackendAce("127.0.0.1", 1020)
+    yield b
+    b.cerrar()

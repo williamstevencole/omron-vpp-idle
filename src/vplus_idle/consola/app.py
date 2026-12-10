@@ -36,13 +36,14 @@ PINZA = {"OPEN": "abierta", "OPENI": "abierta", "CLOSE": "cerrada", "CLOSEI": "c
 
 
 class IDLE:
-    def __init__(self):
+    def __init__(self, interactivo=None):
+        """interactivo: usar prompt_toolkit. Por defecto, si stdin es una terminal."""
         self.consola = Console(highlight=False)
         self.cubo = Cubo()
         self.backend = Simulador()
         self.sesion = None
         self.inicio = None  # comando / a correr después del banner (--ace / --real)
-        if sys.stdin.isatty():
+        if sys.stdin.isatty() if interactivo is None else interactivo:
             try:
                 historial = FileHistory(str(HISTORIAL))
             except OSError:
