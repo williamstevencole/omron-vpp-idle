@@ -186,6 +186,16 @@ class BackendAce:
         """PANIC: detiene todos los robots de inmediato, sin apagar la potencia."""
         self.robot.command("panic")
 
+    # -- programas (backends.base.ConProgramas) ------------------------------
+    def modulos(self) -> dict:
+        return {m.nombre: self.robot.programs(m.nombre) for m in self.robot.modules()}
+
+    def leer_programa(self, nombre: str):
+        return self.robot.read_program(nombre) if self.robot.program_exists(nombre) else None
+
+    def guardar_programa(self, lineas, modulo=None) -> list:
+        return self.robot.send_program(lineas, module=modulo)
+
     def donde(self):
         return self.robot.where(), self.robot.joints()
 

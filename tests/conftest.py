@@ -25,6 +25,8 @@ class RobotFalso:
         self.enviados = []
         self.link = LinkFalso()
         self.cerrado = False
+        self.programas = {"program0": [".PROGRAM program0()", "        MOVE pick", ".END"]}
+        self.modulos_ = {"program0": ["program0"]}
 
     def command(self, texto):
         self.enviados.append(texto)
@@ -63,6 +65,31 @@ class RobotFalso:
 
     def stop(self):
         self.command("abort 0")
+
+    def modules(self, include_system=False):
+        from omron_ace.programas import Modulo
+        return [Modulo(n) for n in sorted(self.modulos_)]
+
+    def programs(self, module):
+        return list(self.modulos_.get(module, []))
+
+    def program_exists(self, name):
+        return name in self.programas
+
+    def read_program(self, name):
+        return list(self.programas[name])
+
+    def send_program(self, lines, module=None):
+        from omron_ace.programas import nombre_del_programa
+        nombre = nombre_del_programa(lines)
+        # Como el controlador: guarda aunque haya errores y los marca con "?"
+        self.programas[nombre] = [("?" + l[1:]) if "MOVE (" in l else l for l in lines]
+        if module:
+            for progs in self.modulos_.values():
+                if nombre in progs:
+                    progs.remove(nombre)
+            self.modulos_.setdefault(module, []).append(nombre)
+        return [i for i, l in enumerate(self.programas[nombre], 1) if l.startswith("?")]
 
     def close(self):
         self.cerrado = True

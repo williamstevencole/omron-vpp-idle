@@ -78,3 +78,18 @@ def test_while_con_cuerpo_vacio_se_corta():
 def test_comando_desconocido():
     r = Simulador().ejecutar("FOO")
     assert not r.ok and r.tipo == "error"
+
+
+def test_programas_del_simulador():
+    sim = Simulador()
+    assert sim.modulos() == {}
+    assert sim.guardar_programa([".PROGRAM saludo()", "    PRINT \"hola\"", "", "    x = 1", ".END"]) == []
+    assert sim.modulos() == {"simulador": ["saludo"]}
+    assert sim.leer_programa("saludo") == [".PROGRAM saludo()", '    PRINT "hola"', "", "    x = 1", ".END"]
+    assert sim.leer_programa("otro") is None
+    assert "hola" in sim.ejecutar("EXECUTE saludo").texto
+
+
+def test_guardar_programa_sin_end_falla():
+    with pytest.raises(SyntaxError):
+        Simulador().guardar_programa([".PROGRAM x()", "    x = 1"])

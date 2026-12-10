@@ -64,3 +64,15 @@ def test_velocidad_y_parar(backend_ace, robot_falso):
 def test_cerrar(backend_ace, robot_falso):
     backend_ace.cerrar()
     assert robot_falso[0].cerrado
+
+
+def test_programas_del_proyecto(backend_ace):
+    assert backend_ace.modulos() == {"program0": ["program0"]}
+    assert backend_ace.leer_programa("program0")[0] == ".PROGRAM program0()"
+    assert backend_ace.leer_programa("noexiste") is None
+
+
+def test_guardar_programa_con_error(backend_ace):
+    errores = backend_ace.guardar_programa([".PROGRAM nuevo()", "    x = 1", "    MOVE (", ".END"], modulo="nuevo")
+    assert errores == [3]
+    assert backend_ace.modulos()["nuevo"] == ["nuevo"]

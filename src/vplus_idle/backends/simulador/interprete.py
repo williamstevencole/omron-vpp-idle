@@ -207,8 +207,28 @@ class Simulador:
             raise SyntaxError("Falta .END al final del programa")
         nombre = m.group(1).upper()
         cuerpo = textwrap.dedent("\n".join(lineas[1:-1])).splitlines()
-        self.programas[nombre] = [l for l in cuerpo if l.strip()]
+        while cuerpo and not cuerpo[-1].strip():  # las líneas en blanco del medio se conservan
+            cuerpo.pop()
+        self.programas[nombre] = cuerpo
         return Resultado(f"Programa {nombre} cargado ({len(self.programas[nombre])} líneas)")
+
+    # -- programas (backends.base.ConProgramas) ------------------------------
+    MODULO = "simulador"  # el simulador no tiene módulos: todos los programas van en uno
+
+    def modulos(self) -> dict:
+        return {self.MODULO: sorted(p.lower() for p in self.programas)} if self.programas else {}
+
+    def leer_programa(self, nombre: str):
+        cuerpo = self.programas.get(nombre.upper())
+        if cuerpo is None:
+            return None
+        return [f".PROGRAM {nombre.lower()}()"] + [f"    {l}" if l.strip() else "" for l in cuerpo] + [".END"]
+
+    def guardar_programa(self, lineas, modulo=None) -> list:
+        r = self._definir_programa("\n".join(lineas))  # SyntaxError si falta el encabezado o .END
+        if not r.ok:
+            raise ValueError(r.texto)
+        return []  # el simulador revisa la sintaxis recién al ejecutar
 
     def _ejecutar_programa(self, arg: str) -> Resultado:
         nombre = re.sub(r"\(.*\)", "", arg).strip().upper()
