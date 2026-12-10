@@ -1,92 +1,19 @@
-"""Backends: a dónde se mandan los comandos.
+"""Simulador: un mini intérprete de un subconjunto de V+ para practicar sin robot.
 
-- Simulador: un mini intérprete de un subconjunto de V+ para practicar sin robot.
-- BackendAce (en ace.py): manda cada línea al controlador eV+ por ACE.
-
-Ambos exponen la misma interfaz: ejecutar(linea) -> Resultado.
+No es un emulador de eV+: los movimientos solo actualizan la pose (sin
+cinemática, límites ni colisiones).
 """
 
-import ast
 import math
-import operator
 import re
+import textwrap
 import time
 from dataclasses import dataclass, field
 
-
-@dataclass
-class Resultado:
-    texto: str = ""
-    ok: bool = True
-    tipo: str = "info"  # info | movimiento | error
+from ..base import Resultado
+from .expresiones import evaluar
 
 
-# ---------------------------------------------------------------------------
-# Evaluador de expresiones seguro (sin eval de Python)
-# ---------------------------------------------------------------------------
-_OPS = {
-    ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul,
-    ast.Div: operator.truediv, ast.Pow: operator.pow, ast.USub: operator.neg,
-    ast.UAdd: operator.pos, ast.Mod: operator.mod,
-    ast.Gt: operator.gt, ast.Lt: operator.lt, ast.GtE: operator.ge,
-    ast.LtE: operator.le, ast.Eq: operator.eq, ast.NotEq: operator.ne,
-}
-_FUNCS = {
-    "SIN": lambda g: math.sin(math.radians(g)), "COS": lambda g: math.cos(math.radians(g)),
-    "SQRT": math.sqrt, "ABS": abs, "INT": int,
-}
-
-
-def _a_python(expr: str) -> str:
-    expr = expr.replace("^", "**").replace("<>", "!=")
-    expr = re.sub(r"(?<![<>!=])=(?!=)", "==", expr)  # en condiciones, = es comparación
-    expr = re.sub(r"\bAND\b", " and ", expr, flags=re.I)
-    expr = re.sub(r"\bOR\b", " or ", expr, flags=re.I)
-    expr = re.sub(r"\bNOT\b", " not ", expr, flags=re.I)
-    return re.sub(r"(?<=[A-Za-z_])\.(?=[A-Za-z_])", "_DOT_", expr)  # nombres como part.count
-
-
-def evaluar(expr: str, variables: dict):
-    def _ev(n):
-        if isinstance(n, ast.Expression):
-            return _ev(n.body)
-        if isinstance(n, ast.Constant):
-            return n.value
-        if isinstance(n, ast.Name):
-            nombre = n.id.replace("_DOT_", ".").upper()
-            if nombre not in variables:
-                raise NameError(f"Variable no definida: {nombre}")
-            return variables[nombre]
-        if isinstance(n, ast.BinOp):
-            return _OPS[type(n.op)](_ev(n.left), _ev(n.right))
-        if isinstance(n, ast.UnaryOp):
-            if isinstance(n.op, ast.Not):
-                return not _ev(n.operand)
-            return _OPS[type(n.op)](_ev(n.operand))
-        if isinstance(n, ast.BoolOp):
-            vals = [_ev(v) for v in n.values]
-            return all(vals) if isinstance(n.op, ast.And) else any(vals)
-        if isinstance(n, ast.Compare):
-            izq = _ev(n.left)
-            for op, der in zip(n.ops, n.comparators):
-                d = _ev(der)
-                if not _OPS[type(op)](izq, d):
-                    return False
-                izq = d
-            return True
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name):
-            f = n.func.id.upper()
-            if f in _FUNCS:
-                return _FUNCS[f](*[_ev(a) for a in n.args])
-            raise NameError(f"Función desconocida: {f}")
-        raise SyntaxError("Expresión no soportada")
-
-    return _ev(ast.parse(_a_python(expr.strip()), mode="eval"))
-
-
-# ---------------------------------------------------------------------------
-# Simulador
-# ---------------------------------------------------------------------------
 INSTR_MOVIMIENTO = {"MOVE", "MOVES", "APPRO", "APPROS", "DEPART", "DEPARTS", "READY"}
 
 
@@ -279,7 +206,6 @@ class Simulador:
         if lineas[-1].strip().upper() != ".END":
             raise SyntaxError("Falta .END al final del programa")
         nombre = m.group(1).upper()
-        import textwrap
         cuerpo = textwrap.dedent("\n".join(lineas[1:-1])).splitlines()
         self.programas[nombre] = [l for l in cuerpo if l.strip()]
         return Resultado(f"Programa {nombre} cargado ({len(self.programas[nombre])} líneas)")

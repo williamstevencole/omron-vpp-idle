@@ -24,8 +24,7 @@ from . import __version__
 from omron_ace.emulador import buscar_ace
 from omron_ace.vplus import ESTADOS_ROBOT
 
-from .ace import BackendAce
-from .backends import Resultado, Simulador
+from .backends import BackendAce, Resultado, Simulador
 from .lenguaje import TODAS, VPlusLexer
 from .mascota import Cubo
 

@@ -14,7 +14,7 @@ import time
 from omron_ace.errores import VPlusError
 from omron_ace.vplus import ESTADOS_ROBOT, INSTRUCCIONES_PROGRAMA
 
-from .backends import Resultado
+from .base import Resultado
 
 
 def _cargar_ace_robot():
