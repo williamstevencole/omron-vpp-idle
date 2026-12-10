@@ -181,8 +181,13 @@ class BackendAce:
         texto = self.robot.command(linea)
         if texto.lstrip().startswith("*"):
             return Resultado(texto, ok=False, tipo="error")
-        self.robot.wait_idle(timeout=24 * 3600)
-        err = int(self.robot.eval("error(0)"))
+        try:
+            self.robot.wait_idle(timeout=24 * 3600)
+            err = int(self.robot.eval("error(0)"))
+        finally:
+            # Terminado o detenido con ABORT, el programa queda en la pila de la tarea 0
+            # con el robot: hay que recuperarlo para que DO y el próximo /conectar sirvan.
+            self.robot.take_robot()
         if err < 0:
             msg = self.robot.link.GetErrorString(err)
             return Resultado(f"El programa terminó con error {err}: {msg}", ok=False, tipo="error")

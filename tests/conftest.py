@@ -51,6 +51,9 @@ class RobotFalso:
     def wait_idle(self, timeout=30.0):
         pass
 
+    def take_robot(self, timeout=5.0):
+        self.enviados.append("take_robot")
+
     def where(self):
         return tuple(self.pose)
 

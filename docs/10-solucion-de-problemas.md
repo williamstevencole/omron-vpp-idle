@@ -46,6 +46,10 @@ ACE no está instalado en `C:\Program Files\OMRON\ACE 4.8`. Define la variable d
 
 Esto pasaba con `SendString("do move ...")` directo: `SendString` devuelve éxito aunque el movimiento falle. Usa siempre `r.do(...)` o `r.move(...)`, que revisan `ERROR(0)`.
 
+### `/conectar` tarda 15 s y dice que el controlador no respondió
+
+Pasaba cuando un programa con `ATTACH` (por ejemplo, un ciclo `WHILE 1`) se detenía con `ABORT`: queda en la pila de la tarea 0, conserva el robot y el `do attach` de la conexión se queda esperando **(probado)**. Ahora `AceRobot` saca ese programa con `KILL 0` antes de tomar el robot, y la consola lo hace también al terminar cada `EXECUTE`. Si el robot lo tiene un programa que **sí** está corriendo (en ACE o en otra consola), la conexión falla en 5 s con un mensaje claro: revisa con `STATUS` y detenlo.
+
 ### `-601 Robot not attached to this program`
 
 La tarea 0 no tiene el robot. `AceRobot()` ejecuta `do attach` al conectar. Si aparece después, puede que ACE u otro programa haya tomado el robot. Ejecuta `v+ status` para ver qué tareas están corriendo.

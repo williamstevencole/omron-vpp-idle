@@ -82,3 +82,9 @@ def test_guardar_programa_con_error(backend_ace):
     errores = backend_ace.guardar_programa([".PROGRAM nuevo()", "    x = 1", "    MOVE (", ".END"], modulo="nuevo")
     assert errores == [3]
     assert backend_ace.modulos()["nuevo"] == ["nuevo"]
+
+
+def test_execute_recupera_el_robot_al_terminar(backend_ace, robot_falso):
+    robot = robot_falso[0]
+    backend_ace.ejecutar("EXECUTE programa1")
+    assert robot.enviados[-1] == "take_robot"

@@ -37,7 +37,7 @@ class AceRobot:
         self.link = ActiveVLink()
         self.link.OpenEthernet(ip, port_offset)
         # El robot tiene que estar "attached" a la tarea del monitor (tarea 0) para moverse con DO.
-        self.do("attach")
+        self.take_robot()
 
     # --- bajo nivel ---------------------------------------------------------
     def command(self, text):
@@ -64,6 +64,29 @@ class AceRobot:
                 mask = int(self.eval("error(0,1)"))
                 msg += " " + ",".join(str(i + 1) for i in range(12) if mask >> i & 1)
             raise VPlusError(f"{statement!r} -> {err} {msg}")
+
+    def take_robot(self, timeout=5.0):
+        """Deja la tarea 0 lista para DO y toma el robot (ATTACH).
+
+        Un programa detenido con ABORT sigue en la pila de la tarea 0 y conserva el
+        robot: un "do attach" se quedaria esperando para siempre (probado en el
+        emulador). Por eso primero se saca con KILL 0, que solo funciona si la tarea
+        no esta ejecutando: un programa que corre no se toca."""
+        self._kill0()
+        try:
+            self.do("attach", timeout=timeout)
+        except TimeoutError:
+            self.command("abort 0")
+            self._kill0()
+            raise VPlusError("No pude tomar el robot: lo tiene otro programa (en ACE o en otra consola). "
+                             "Revisa con STATUS y detenlo.") from None
+
+    def _kill0(self):
+        with self._lock:
+            try:
+                self.link.Kill(0)
+            except Exception:  # noqa: BLE001 - la tarea esta ejecutando o ya estaba vacia
+                pass
 
     def wait_idle(self, timeout=30.0):
         """Espera a que la tarea 0 (donde corren los DO) termine."""
