@@ -2,7 +2,7 @@
 
 import argparse
 
-from .repl import IDLE
+from .consola import IDLE
 
 
 def main():

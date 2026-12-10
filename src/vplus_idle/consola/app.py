@@ -1,0 +1,221 @@
+"""El bucle interactivo (REPL): leer → evaluar → imprimir → repetir.
+
+Este archivo solo orquesta: lee la línea, decide si es un comando / o V+
+y muestra el resultado. Lo demás vive en:
+- comandos.py: los comandos /.
+- ejecucion.py: correr V+ en el backend sin congelar la consola.
+- completado.py y estilos.py: autocompletado y colores del prompt.
+"""
+
+import sys
+import time
+from pathlib import Path
+
+from prompt_toolkit import PromptSession
+from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
+from prompt_toolkit.formatted_text import HTML
+from prompt_toolkit.history import FileHistory, InMemoryHistory
+from prompt_toolkit.lexers import PygmentsLexer
+from rich.console import Console
+from rich.live import Live
+from rich.panel import Panel
+from rich.table import Table
+from rich.text import Text
+
+from .. import __version__
+from ..backends import Simulador
+from ..lenguaje import VPlusLexer
+from ..mascota import Cubo
+from . import ejecucion
+from .comandos import ejecutar_comando
+from .completado import CompletadorVPlus
+from .estilos import ESTILO_PROMPT
+
+HISTORIAL = Path.home() / ".vplus_idle_history"
+PINZA = {"OPEN": "abierta", "OPENI": "abierta", "CLOSE": "cerrada", "CLOSEI": "cerrada"}
+
+
+class IDLE:
+    def __init__(self):
+        self.consola = Console(highlight=False)
+        self.cubo = Cubo()
+        self.backend = Simulador()
+        self.sesion = None
+        self.inicio = None  # comando / a correr después del banner (--ace / --real)
+        if sys.stdin.isatty():
+            try:
+                historial = FileHistory(str(HISTORIAL))
+            except OSError:
+                historial = InMemoryHistory()
+            self.sesion = PromptSession(
+                history=historial,
+                auto_suggest=AutoSuggestFromHistory(),
+                completer=CompletadorVPlus(self),
+                complete_while_typing=True,
+                lexer=PygmentsLexer(VPlusLexer),
+                style=ESTILO_PROMPT,
+                bottom_toolbar=self._barra,
+                refresh_interval=0.5,  # anima la carita de la barra (parpadeo)
+            )
+
+    # -- backend --------------------------------------------------------------
+    def cambiar_backend(self, nuevo, conexion):
+        """Cierra el backend actual y pasa al nuevo. conexion: sim | emulador | real."""
+        self.cerrar_backend()
+        self.backend = nuevo
+        self.cubo.conexion = conexion
+
+    def cerrar_backend(self):
+        if hasattr(self.backend, "cerrar"):
+            self.backend.cerrar()
+
+    # -- presentación --------------------------------------------------------
+    def _barra(self):
+        return HTML(
+            f" {self.cubo.mini(parpadeo=int(time.time() * 2) % 8 == 0)}"
+            f"  <b>{self.backend.estado_corto()}</b>"
+            f"   <i>Tab</i> autocompleta · <i>↑</i> historial · <i>/ayuda</i> · <i>Ctrl+D</i> salir"
+        )
+
+    def con_cubo(self, mensaje, animo, estilo="", cara=True, **dibujo):
+        """Cubo a la izquierda y un mensaje (texto o renderable de rich) a la derecha.
+        cara=True dibuja solo la pantalla (4 filas), para mensajes en línea."""
+        self.cubo.poner(animo)
+        tabla = Table.grid(padding=(0, 2))
+        tabla.add_column()
+        tabla.add_column(vertical="middle")
+        if isinstance(mensaje, str):
+            mensaje = Text(mensaje, style=estilo)  # Text: sin interpretar markup
+        tabla.add_row(self.cubo.dibujo(cara=cara, **dibujo), mensaje)
+        return tabla
+
+    def con_espera(self, mensaje, funcion, *args):
+        """Ejecuta algo lento con Cubo pensando y un spinner."""
+        self.cubo.poner("pensando")
+        with self.consola.status(mensaje):
+            return funcion(*args)
+
+    def _animar(self, cuadros, intervalo, final=None):
+        """Muestra una secuencia de renderables. Sin terminal, solo el último."""
+        if not self.consola.is_terminal:
+            if final is not None:
+                self.consola.print(final)
+            return
+        with Live(cuadros[0], console=self.consola, auto_refresh=False) as live:
+            for c in cuadros:
+                live.update(c, refresh=True)
+                time.sleep(intervalo)
+            if final is not None:
+                live.update(final, refresh=True)
+
+    def banner(self):
+        self.cubo.poner("feliz")
+        info = Text()
+        info.append(f"V+ IDLE {__version__}\n", style="bold")
+        info.append("Consola interactiva para Omron V+ / eV+\n\n", style="dim")
+        info.append("Modo actual: ", style="dim")
+        info.append("SIMULADOR", style="bold green")
+
+        def panel(**dibujo):
+            cuerpo = Table.grid(padding=(0, 3))
+            cuerpo.add_column()
+            cuerpo.add_column(vertical="middle")
+            cuerpo.add_row(self.cubo.dibujo(**dibujo), info)
+            return Panel(cuerpo, border_style="cyan", padding=(1, 2), expand=False)
+
+        # Saluda con el brazo derecho y parpadea una vez
+        pasos = ["saludo", "abajo", "saludo", "abajo", "saludo", "saludo"]
+        cuadros = [panel(brazos=b, ojos="cerrado" if i == 4 else None) for i, b in enumerate(pasos)]
+        self._animar(cuadros, 0.18, final=panel())
+        self.cubo.poner("normal")
+        self.consola.print("[dim]Prueba:[/] ENABLE POWER · HERE p1 · SET p2 = TRANS(100,450,200,0,180,0) · "
+                           "DO MOVE p2 · /ayuda\n")
+
+    def mostrar(self, resultado, linea=""):
+        if resultado.texto.startswith("Error de comunicación"):
+            self.cubo.conexion = "nada"
+        if not resultado.texto:
+            return
+        if not resultado.ok:
+            self.mostrar_error(resultado.texto)
+            return
+        pinza = self._pinza(linea)
+        if pinza:
+            self.consola.print(self.con_cubo(resultado.texto, "feliz", "green", pinza=pinza))
+            return
+        estilo = "green" if resultado.tipo == "movimiento" else "white"
+        self.cubo.poner("listo" if resultado.tipo == "movimiento" else "normal")
+        self.consola.print(Text(resultado.texto, style=estilo))
+
+    @staticmethod
+    def _pinza(linea):
+        """'abierta' / 'cerrada' si la línea es OPEN(I) / CLOSE(I), con o sin DO."""
+        palabras = linea.upper().split()
+        if palabras[:1] == ["DO"]:
+            palabras = palabras[1:]
+        return PINZA.get(palabras[0]) if palabras else None
+
+    def mostrar_error(self, msg):
+        self.consola.print(self.con_cubo(msg, "error", "bold red"))
+
+    def uso(self, texto):
+        self.consola.print(Text(f"Uso: {texto}", style="yellow"))
+
+    # -- entrada -------------------------------------------------------------
+    def leer(self, continuacion=False) -> str:
+        if self.sesion:
+            prompt = [("class:cont", "...   ")] if continuacion else [("class:prompt", "V+ ❯ ")]
+            return self.sesion.prompt(prompt)
+        return input("...   " if continuacion else "V+ > ")
+
+    def preguntar(self, texto):
+        if self.sesion:
+            return self.sesion.prompt(texto)
+        return input(texto)
+
+    def leer_programa(self, primera: str) -> str:
+        """Lee líneas hasta .END para definir un programa completo."""
+        lineas = [primera]
+        self.cubo.poner("pensando")
+        while True:
+            linea = self.leer(continuacion=True)
+            lineas.append(linea)
+            if linea.strip().upper() == ".END":
+                self.cubo.poner("normal")
+                return "\n".join(lineas)
+
+    # -- bucle principal -----------------------------------------------------
+    def correr(self):
+        self.banner()
+        if self.inicio:
+            ejecutar_comando(self, self.inicio)
+        while True:
+            try:
+                linea = self.leer().strip()
+            except KeyboardInterrupt:
+                self.consola.print("[dim](Ctrl+C) Escribe /salir o Ctrl+D para terminar.[/]")
+                continue
+            except EOFError:
+                break
+            if not linea:
+                continue
+            if linea.startswith("/"):
+                if not ejecutar_comando(self, linea):
+                    break
+                continue
+            try:
+                if linea.upper().startswith(".PROGRAM"):
+                    linea = self.leer_programa(linea)
+            except (KeyboardInterrupt, EOFError):
+                self.cubo.poner("normal")
+                self.consola.print("[dim]Programa cancelado.[/]")
+                continue
+            try:
+                resultado = ejecucion.ejecutar(self, linea)
+            except KeyboardInterrupt:
+                ejecucion.interrumpir(self)
+                continue
+            self.mostrar(resultado, linea)
+
+        self.cerrar_backend()
+        self.consola.print(self.con_cubo("Sesión terminada. ¡Hasta luego!", "durmiendo", "dim", cara=False))
