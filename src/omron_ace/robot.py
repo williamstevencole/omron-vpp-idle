@@ -22,6 +22,7 @@ clr.AddReference("Ace.Communication")
 from Ace.Communication.Services.Link import ActiveVLink  # noqa: E402
 
 from .errores import VPlusError  # noqa: E402,F401 - se reexporta para quien importe de aqui
+from .programas import leer_mdirectory, lineas_con_error, nombre_del_programa, nombre_sin_firma  # noqa: E402
 from .vplus import motivos_inrange  # noqa: E402
 
 
@@ -101,6 +102,52 @@ class AceRobot:
     def speed(self, percent):
         """Velocidad del monitor (1-100 %)."""
         self.command(f"speed {percent}")
+
+    # --- programas y modulos V+ ---------------------------------------------
+    def _net(self, accion, funcion, *args):
+        """Llama a la DLL con el candado y convierte sus excepciones en VPlusError."""
+        with self._lock:
+            try:
+                return funcion(*args)
+            except Exception as e:  # noqa: BLE001 - VPException de .NET
+                raise VPlusError(f"{accion}: {str(e).strip().splitlines()[0]}") from e
+
+    def modules(self, include_system=False):
+        """Modulos V+ cargados (los "V+ Modules" del proyecto de ACE).
+        Lista de omron_ace.programas.Modulo; sin los de ACE ("a.*") salvo include_system."""
+        modulos = leer_mdirectory(self.command("mdirectory"))
+        return [m for m in modulos if include_system or not m.de_sistema]
+
+    def programs(self, module):
+        """Nombres de los programas de un modulo, sin la firma: ['program0']."""
+        infos = self._net(f"MDirectory {module}", self.link.MDirectory, module) or []
+        return [nombre_sin_firma(i.Name) for i in infos]
+
+    def program_exists(self, name):
+        return any(nombre_sin_firma(i.Name).lower() == name.lower()
+                   for i in (self._net("Directory", self.link.Directory, name) or []))
+
+    def read_program(self, name):
+        """Las lineas del programa, de .PROGRAM a .END, como las muestra LISTP.
+        Las lineas con error de sintaxis empiezan con '?'."""
+        return [str(l) for l in self._net(f"ListP {name}", self.link.ListP, name)]
+
+    def send_program(self, lines, module=None):
+        """Carga (o reemplaza) un programa en la memoria del controlador.
+
+        lines: de .PROGRAM a .END. module: modulo al que se asigna (si no existe, se
+        crea); None lo deja donde estaba. Devuelve los numeros de linea que el
+        controlador marco con error: el programa se guarda igual, como en ACE."""
+        lines = [str(l) for l in lines]
+        name = nombre_del_programa(lines)
+        self._net(f"SendProgram {name}", self.link.SendProgram, name, lines)
+        if module:
+            self._net(f"Module {module}", self.link.Module, module, name)
+        return lineas_con_error(self.read_program(name))
+
+    def on_output(self, callback):
+        """Llama callback(tarea, texto) cada vez que un programa imprime (TYPE/PRINT)."""
+        self.link.ProgramOutput += lambda _remitente, e: callback(int(e.Task), str(e.Message or ""))
 
     def stop(self):
         """Termina lo que corre en la tarea 0 (ABORT 0). El robot se detiene al terminar
