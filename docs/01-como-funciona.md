@@ -6,7 +6,7 @@
 ┌────────────┐   pythonnet    ┌──────────────────────────┐   red (ActiveV)   ┌──────────────────────┐
 │  Python    │ ─────────────> │ Ace.Communication.dll    │ ────────────────> │ Controlador eV+      │
 │ omron_ace  │  (.NET 4.x)    │ clase ActiveVLink        │   UDP/TCP         │ (emulador o real)    │
-│ robot_cli  │                │ (viene instalada c/ ACE) │                   │  └─ robot (i4-350L)  │
+│ vplus_idle │                │ (viene instalada c/ ACE) │                   │  └─ robot (i4-350L)  │
 └────────────┘                └──────────────────────────┘                   └──────────────────────┘
 ```
 
@@ -61,6 +61,28 @@ Por eso `AceRobot.do()` hace esto:
 
 Todo lo anterior está **(probado)** en el emulador.
 
+## Programas y V+ Modules
+
+Los programas V+ del proyecto de ACE están agrupados en **V+ Modules**. Desde la DLL se manejan así **(probado)**:
+
+| Qué | Método de `ActiveVLink` |
+|---|---|
+| Listar módulos | comando de monitor `mdirectory` |
+| Programas de un módulo | `MDirectory(módulo)` |
+| Leer un programa | `ListP(nombre)`: devuelve las líneas de `.PROGRAM` a `.END` |
+| Cargar o reemplazar un programa | `SendProgram(nombre, líneas)` |
+| Asignarlo a un módulo | `Module(módulo, programa)`: si el módulo no existe, se crea |
+| Borrar un programa | `DeleteP(nombre)` |
+| Recibir lo que imprime un programa (`TYPE`) | evento `ProgramOutput` |
+
+Tres detalles del controlador:
+
+- `SendProgram` **acepta programas con errores de sintaxis**. Los guarda y marca esas líneas con `?` al principio en `ListP`, igual que ACE.
+- Al **reemplazar** un programa, el controlador lo pasa al módulo `global`. `AceRobot.send_program()` lo devuelve a su módulo original.
+- Lo que se carga queda en la **memoria del controlador**, no en el archivo del proyecto. Para conservarlo hay que guardar el proyecto en ACE.
+
+Además, un programa detenido con `ABORT` queda en la pila de su tarea y **conserva el robot**. Un `do attach` posterior se queda esperando. `KILL 0` lo saca de la tarea 0 (el programa no se borra) y solo funciona si la tarea no está ejecutando.
+
 ## Puertos de red
 
 Según el manual de ACE (sección 2-1-3):
@@ -73,7 +95,7 @@ Según el manual de ACE (sección 2-1-3):
 | Controlador | TCP 43234 | Comunicación con ACE |
 | PC | TCP 43434 | Conexiones remotas a ACE |
 
-El **emulador** usa esos mismos puertos **más un desplazamiento** (*port offset*). En esta PC el desplazamiento era 2020, y los puertos 4017–4019 que tenía abiertos el emulador coinciden con 1997–1999 + 2020. Por eso `OpenEthernet(ip, port_offset)` recibe el offset. Con un robot real el offset es `0`. Para encontrar el del emulador, ver [Robot simulado](03-emulador.md).
+El **emulador** usa esos mismos puertos **más un desplazamiento** (*port offset*). En una PC el desplazamiento fue 2020 (puertos 4017–4019 = 1997–1999 + 2020) y en otra 1020 (puertos 3017 y 3019): cambia según la PC. Por eso `OpenEthernet(ip, port_offset)` recibe el offset. Con un robot real el offset es `0`. Para encontrar el del emulador, ver [Robot simulado](03-emulador.md).
 
 ## Alternativas que no se usaron
 

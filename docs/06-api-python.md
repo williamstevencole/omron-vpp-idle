@@ -5,7 +5,7 @@
 ```python
 from omron_ace import AceRobot, VPlusError
 
-with AceRobot() as r:                         # emulador: 127.0.0.1, offset 2020
+with AceRobot(port_offset=1020) as r:         # emulador: 127.0.0.1 (offset por defecto 2020; usa el tuyo)
     print(r.where())                          # (x, y, z, yaw, pitch, roll)
     print(r.joints())                         # (j1, j2, j3, j4)
     r.speed(30)
@@ -26,11 +26,34 @@ with AceRobot(ip="192.168.0.10", port_offset=0) as r:
     ...
 ```
 
+Para no adivinar el offset del emulador:
+
+```python
+from omron_ace.emulador import buscar_ace
+
+estado = buscar_ace()            # lee los procesos de ACE y ACEEmulator.exe
+print(estado.resumen())
+offset = estado.offset_unico     # None si no hay emulador o hay varios
+```
+
+Programas y módulos V+:
+
+```python
+with AceRobot(port_offset=1020) as r:
+    print([m.nombre for m in r.modules()])      # ['program0', ...] (sin los de ACE)
+    print(r.programs("program0"))               # ['program0']
+    lineas = r.read_program("program0")         # ['.PROGRAM program0()', ..., '.END']
+    errores = r.send_program(lineas)            # vuelve a cargarlo; [] si no hay errores
+    r.on_output(lambda tarea, texto: print(tarea, texto))   # lo que imprime TYPE
+```
+
 ## Referencia de `AceRobot`
 
 | Método | Qué hace |
 |---|---|
-| `AceRobot(ip="127.0.0.1", port_offset=2020, robot=1)` | Abre la conexión ActiveV y ejecuta `do attach`. |
+| `AceRobot(ip="127.0.0.1", port_offset=2020, robot=1, attach=True)` | Abre la conexión ActiveV y toma el robot (`take_robot()`). Con `attach=False` conecta sin tomarlo, para revisar antes la tarea 0. |
+| `take_robot(timeout=5, kill_stopped=True)` | Toma el robot para la tarea 0 (`do attach`). Antes saca con `KILL 0` un programa detenido que lo retenga. Si otro programa corriendo lo tiene, lanza `VPlusError` en vez de esperar. |
+| `task0_program() -> (estado, programa) \| None` | Qué programa hay en la tarea 0, según `STATUS`. |
 | `command(texto) -> str` | Manda un comando de monitor V+ y devuelve lo que imprime. Lanza `VPlusError` si el controlador lo rechaza (código de retorno negativo). |
 | `eval(expr) -> float` | Evalúa una expresión numérica de V+ con `listr`, por ejemplo `r.eval("state(1)")`. |
 | `do(instrucción, timeout=60)` | Ejecuta una instrucción de programa con `DO`, **espera** a que termine y lanza `VPlusError` si falló. Es la base de todos los movimientos. |
@@ -41,7 +64,16 @@ with AceRobot(ip="192.168.0.10", port_offset=0) as r:
 | `move(x, y, z, yaw=0, pitch=180, roll=180, straight=False)` | `MOVE` (o `MOVES` si `straight=True`) a `TRANS(...)`. Devuelve la posición final. |
 | `move_joints(*j)` | `MOVE #PPOINT(j1, j2, ...)`. Devuelve las articulaciones finales. |
 | `speed(pct)` | Velocidad del monitor (1–100). |
-| `close()` | Cierra la conexión. Con `with` se llama sola. |
+| `modules(include_system=False)` | Los V+ Modules cargados, como objetos `Modulo` (`nombre`, `modificado`, `de_sistema`). Sin los de ACE (`a.*`) salvo que se pidan. |
+| `programs(módulo) -> list[str]` | Los programas de un módulo. |
+| `module_of(nombre)` / `program_exists(nombre)` | En qué módulo está un programa / si existe. |
+| `read_program(nombre) -> list[str]` | Las líneas del programa, de `.PROGRAM` a `.END`. Las líneas con error empiezan con `?`. |
+| `send_program(líneas, module=None) -> list[int]` | Carga o reemplaza un programa en la memoria del controlador. Sin `module` lo deja en el módulo que tenía. Devuelve los números de línea con error de sintaxis (el programa se guarda igual). |
+| `on_output(callback)` | Llama `callback(tarea, texto)` cada vez que un programa imprime con `TYPE`. |
+| `stop()` | `ABORT 0`: termina lo que corre en la tarea 0 al acabar el movimiento actual. Para parar de inmediato: `command("panic")`. |
+| `close()` | Espera a la llamada en curso y cierra la conexión. Después, cualquier llamada lanza `VPlusError`. Con `with` se llama sola. |
+
+`AceRobot` usa un candado: se puede leer la posición desde otro hilo mientras se espera un movimiento (así lo hace la barra de la consola).
 
 `VPlusError` trae el texto de la instrucción, el código y el mensaje del controlador. En errores de servo (-1000 a -1099) también incluye las articulaciones involucradas.
 
@@ -73,7 +105,7 @@ def power_on(self):
 Hay dos reglas:
 
 1. Las **instrucciones de programa** (`MOVE`, `APPRO`, `OPEN`, `SIGNAL`, ...) van con `self.do(...)`, que espera y revisa errores. Si se mandan con `command("do ...")`, no se espera ni se detectan los errores.
-2. Para cada comando nuevo, pruébalo primero a mano con `v+ ...` en el CLI o en la Monitor Window de ACE.
+2. Para cada comando nuevo, pruébalo primero a mano en la consola V+ IDLE o en la Monitor Window de ACE.
 
 Las instrucciones disponibles están en [Referencia de V+](07-referencia-vplus.md).
 
@@ -91,8 +123,13 @@ Las instrucciones disponibles están en [Referencia de V+](07-referencia-vplus.m
 | `Status()` | Estado de las tareas como objetos `VPStatus`. | No |
 | `Move(VpTransform)`, `Moves(...)`, `JMove(VpPrecisionPoint)` | Movimientos. Según la referencia, usan `SendString` por dentro y **no detectan errores**. Por eso se usa `do()`. | No |
 | `Execute(programa, tarea, timeout)` | Ejecuta un programa V+ cargado en el controlador. | No |
-| `Abort(...)`, `Kill(...)` | Detener o limpiar una tarea. | No |
-| `Load(...)`, `SendProgram(...)` | Cargar programas V+ al controlador. | No |
+| `Kill(tarea)` | Saca el programa de la pila de una tarea inactiva. | Sí |
+| `Abort(...)` | Detener una tarea. | No (se usa el comando `abort 0`) |
+| `SendProgram(nombre, líneas)` | Cargar o reemplazar un programa. | Sí |
+| `ListP(nombre)`, `Directory(nombre)`, `MDirectory(módulo)` | Leer un programa, buscarlo, listar un módulo. | Sí |
+| `Module(módulo, programa)`, `DeleteP(nombre)` | Asignar a un módulo, borrar un programa. | Sí |
+| `ProgramOutput` (evento) | Lo que imprimen los programas (`Task`, `Message`). | Sí |
+| `Load(...)` | Cargar un archivo de programas. | No |
 | `SetL(...)`, `ListL(...)` | Escribir y leer variables de ubicación de V+. | No |
 | `Signal(...)`, `IO(...)` | Entradas y salidas digitales. | No |
 | `Calibrate()`, `Speed(...)`, `Id()` | Calibrar, velocidad e identificación. | No |

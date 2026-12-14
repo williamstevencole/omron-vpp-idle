@@ -2,6 +2,8 @@
 
 CLI interactivo para mover el robot, guardar puntos con nombre y volver a ellos con solo escribir el nombre.
 
+> Fue la primera herramienta del proyecto. La herramienta principal ahora es la [consola V+ IDLE](12-consola.md), que detecta el offset del emulador, maneja los programas del proyecto y tiene el modo real seguro. `robot_cli` se mantiene por sus puntos guardados en la PC, que la consola todavía no tiene.
+
 ## Arrancar
 
 ```bash

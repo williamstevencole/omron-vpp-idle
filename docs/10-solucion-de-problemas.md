@@ -7,7 +7,7 @@
 Estás en bash (Git Bash o MSYS2 UCRT64) y usaste barras invertidas. Usa `/`:
 
 ```bash
-.venv/Scripts/python.exe -m robot_cli
+.venv/Scripts/vplus-idle.exe
 ```
 
 Si el error muestra caracteres raros al inicio (como `$'\302\226...'`), se coló un carácter invisible al copiar y pegar. Escribe el comando a mano.
@@ -38,7 +38,8 @@ ACE no está instalado en `C:\Program Files\OMRON\ACE 4.8`. Define la variable d
 - Haz `ping <IP>` al controlador.
 - La PC tiene que estar en la misma subred.
 - Revisa el firewall: los puertos UDP 1992–1997 y TCP 1999 no deben estar bloqueados.
-- `--offset 0`. Con `--real` ya es así por defecto.
+- El offset de un robot real es `0`. `/conectar` → `2` (o `/conectar real <IP>`) ya lo usa por defecto; en `robot_cli`, `--real` también.
+- Si dice que ACE no está instalado: la conexión usa su DLL aunque ACE no esté abierto. Instálalo o define `ACE_BIN`.
 
 ## Al mover
 
@@ -60,7 +61,7 @@ Se mandó un `DO` mientras otro seguía en ejecución. `do()` espera automática
 
 ### `-610` / `-1002 Position out of range Jt N`
 
-El punto está fuera del alcance. Revísalo con `alcance x y z` y consulta el [espacio de trabajo](09-robot-i4-350L.md#espacio-de-trabajo-medido). Lo más común es usar un Z negativo, que en este robot debe estar entre 62.5 y 242.5, o un punto muy cerca de la base.
+El punto está fuera del alcance. Revísalo con `/alcance x y z` (o `alcance x y z` en `robot_cli`) y consulta el [espacio de trabajo](09-robot-i4-350L.md#espacio-de-trabajo-medido). Lo más común es usar un Z negativo, que en este robot debe estar entre 62.5 y 242.5, o un punto muy cerca de la base.
 
 ### `-605 Robot not calibrated` / `-604 Robot power off`
 

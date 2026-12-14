@@ -104,5 +104,14 @@ Mientras algo corre, Cubo se anima y la consola sigue respondiendo a `Ctrl+C` (q
 
 ## Probado
 
-- Con el emulador de ACE 4.8 (offset 1020): conexión, `/estado`, `WHERE`, `/donde`, `STATUS`, `LISTR` y `/alcance` **(probado)**.
-- `MOVE` y `EXECUTE` desde la consola: probados con un robot falso en `tests/`; falta confirmarlos en el emulador.
+Con el emulador de ACE 4.8 (offset 1020) **(probado)**:
+
+- Conexión con `/conectar` (opción 1 y atajos), detección del offset, `/estado`, `WHERE`, `/donde`, `STATUS`, `LISTR`, `LISTL` y `/alcance`.
+- `/programa`: listar los V+ Modules, leer un programa, crear uno nuevo en su módulo, guardar con errores de sintaxis y ver las líneas marcadas, y reemplazar un programa sin que cambie de módulo.
+- `EXECUTE` de un programa y recuperación del robot cuando un programa queda detenido en la tarea 0.
+- Modo real forzado contra el emulador (`/conectar real 127.0.0.1 1020`): confirmación, velocidad de 10 % y confirmación de `/velocidad` sobre 30 %.
+- Salida limpia con `/salir` estando conectado.
+
+Con el robot falso de `tests/` (124 pruebas): todos los comandos `/`, el editor con un teclado simulado, `MOVE` y los errores, la elección de conexión y el modo real (IP inválida, ACE no instalado, programa en la tarea 0, `PANIC`).
+
+**Falta:** probar el editor en una terminal real (solo se probó con teclado simulado) y todo con un robot real.
