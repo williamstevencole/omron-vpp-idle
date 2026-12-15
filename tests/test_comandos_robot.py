@@ -1,5 +1,7 @@
 """Posiciones guardadas, jog, salida en vivo y programas en segundo plano."""
 
+import time
+
 import pytest
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
@@ -268,7 +270,7 @@ def test_jog_continuo_no_disponible_pasa_a_pasos():
     j.pulsar("dx", 1)                       # ahora es un paso de 1 mm
     assert b.llamadas == [("terminar",), ("paso", {"dx": 1})]   # devolvió el robot y siguió en pasos
     j.mensaje = ("ok", "J1 -5")             # el aviso no se borra al mover
-    assert ("class:error", "  " + j.aviso) in j._dibujar()
+    assert ("class:jog-error", j.aviso) in j._dibujar()
     b.falla = None
     j.continuo_posible and setattr(j, "continuo", True)
     j.aviso, j._usado = "", False           # lo que hace M: reintentar
@@ -369,14 +371,19 @@ def test_jog_dibuja_articulaciones_y_resalta_la_elegida():
     texto = _texto(j)
     assert "Tab  Articular  Mundo" in texto and "M  Continuo  Pasos" in texto
     assert "+/- Velocidad  10  20  35  50  75  100  %" in texto
-    assert ("class:nivel-elegido", " 10 ") in j._dibujar()
-    assert ("class:opcion-elegida", " Articular ") in j._dibujar()
+    assert ("class:jog-nivel-elegido", " 10 ") in j._dibujar()
+    assert ("class:jog-opcion-elegida", " Articular ") in j._dibujar()
     assert "J6" in texto and "1-6 articulación" in texto and "Tab mundo" in texto
     assert "Esc volver a la consola" in texto and "Espacio para en seco" in texto
+    assert "ACE" not in texto and "vel:" not in texto     # el estado lo muestra el panel lateral
     j.elegir_junta(3)
-    assert ("class:fila class:elegida", "J3 ") in j._dibujar()
-    assert ("class:fila class:caja-elegida", " 3 ") in j._dibujar()
-    assert "▲ ↑  ▼ ↓" in _texto(j)
+    dibujo = j._dibujar()
+    assert ("class:jog-fila class:jog-numero-elegido", " 3 ") in dibujo
+    assert ("class:jog-fila class:jog-caja-elegida", "┌───┐") in dibujo
+    assert ("class:jog-fila class:jog-acento", "▎") in dibujo
+    assert ("class:jog-fila class:jog-estado", "▲ ↑  ▼ ↓") in dibujo
+    assert ("class:jog-numero", " 1 ") in dibujo and ("class:jog-caja", "┌───┐") in dibujo
+    assert _texto(j).count("▲ ↑  ▼ ↓") == 1                        # flechas solo en la elegida
 
 
 class _Art:
@@ -399,15 +406,17 @@ def _con_limites():
 def test_jog_dibuja_la_regla_con_los_limites_y_la_aguja():
     j = panel(_con_limites())
     filas = _texto(j).splitlines()
-    j1 = next(f for f in filas if " J1 " in f)
-    assert "hombro" in j1 and "0.00°" in j1 and "-140° ├" in j1 and "┤ +140°" in j1
+    i1 = next(i for i, f in enumerate(filas) if " J1 " in f)
+    j1 = filas[i1]
+    assert "0.00°" in j1 and "-140° ├" in j1 and "┤ +140°" in j1
+    assert "hombro" in filas[i1 + 1] and "└───┘" in filas[i1 + 1]    # debajo del nombre, atenuado
     assert j1.split("├")[1].split("┤")[0].count("┃") == 1           # la aguja en el centro (┼ tapado)
     j2 = next(f for f in filas if " J2 " in f)
     regla = j2.split("├")[1].split("┤")[0]
     assert regla.index("┃") < regla.index("┼")                       # -75 está a la izquierda del cero
     assert "90.00 mm" in next(f for f in filas if " J3 " in f)
-    j4 = next(f for f in filas if " J4 " in f)
-    assert "├" not in j4 and "muñeca" in j4                          # sin límites: sin regla
+    i4 = next(i for i, f in enumerate(filas) if " J4 " in f)
+    assert "├" not in filas[i4] and "muñeca" in filas[i4 + 1]        # sin límites: sin regla
     assert all(len(f) <= 79 for f in filas)                          # cabe en 80 columnas
     assert len({f.index("├") for f in filas if "├" in f}) == 1       # reglas alineadas
 
@@ -429,7 +438,9 @@ def test_jog_mientras_se_mueve_dice_que_y_con_que_tecla():
     j = panel(Simulador(potencia=True))
     j.elegir_junta(4)
     j.moviendo, j.tecla = True, ("j4", 1)
-    assert ("class:moviendo", "  ▲ J4 +  moviendo mientras mantengas ↑") in j._dibujar()
+    assert ("class:jog-moviendo", "▲ J4 +  moviendo mientras mantengas ↑") in j._dibujar()
+    assert j.banda() == {"animo": "trabajando", "titular": "Jog articular, continuo",
+                         "linea2": "Moviendo J4 en +", "linea3": "Suelta la tecla para parar."}
     j.articular, j.tecla = False, ("dz", -1)
     assert "▼ Z −  moviendo mientras mantengas PgDn" in _texto(j)
 
@@ -463,6 +474,133 @@ def test_jog_con_robot_de_4_articulaciones(backend_ace):
     assert j.n_juntas == 4
     texto = "".join(t for _, t in j._dibujar())
     assert "1-4 articulación" in texto and "J5" not in texto
+
+
+def _area(j, ancho=100, alto=32):
+    """El jog dibujado por su control en un área de ancho x alto, como texto."""
+    c = j.contenedor().content.create_content(ancho, alto)
+    return ["".join(t for _, t in c.get_line(i)) for i in range(c.line_count)]
+
+
+def test_jog_toma_el_ancho_del_area_y_no_el_de_la_terminal():
+    j = panel(_con_limites())               # la terminal (DummyOutput) tiene 80 columnas
+    j.elegir_junta(4)
+    lineas = _area(j, 100, 32)
+    assert len(lineas) == 32 and all(len(l) <= 100 for l in lineas)
+    j1 = next(l for l in lineas if " J1 " in l)
+    assert len(j1.rstrip()) > 80                                      # usa las 100 del área
+    assert all(len(l) <= 60 for l in _area(j, 60, 32))
+    # Fila alta: la cajita del número en tres líneas, el nombre y debajo la descripción
+    i = lineas.index(j1)
+    assert "┌───┐" in lineas[i - 1] and "│ 1 │" in j1 and "└───┘  hombro" in lineas[i + 1]
+    assert lineas[i + 2].strip() == ""                                # separación entre filas
+    assert "▎ │ 4 │" in next(l for l in lineas if " J4 " in l)          # barra ámbar en la elegida
+    # Selectores arriba; estado, explicación, separador y teclas pegados abajo
+    assert lineas[1].strip().startswith("Tab  Articular  Mundo")
+    assert lineas[-1].strip().endswith("Esc volver a la consola")
+    i_sep = next(i for i, l in enumerate(lineas) if l.strip().startswith("────"))
+    assert "Espacio para en seco" in lineas[i_sep - 2] and i_sep >= len(lineas) - 4
+
+
+def test_jog_con_poco_alto_achica_las_filas():
+    j = panel(_con_limites())
+    lineas = _area(j, 100, 18)
+    j1 = next(i for i, l in enumerate(lineas) if " J1 " in l)
+    assert "┌───┐" not in "".join(lineas) and "hombro" in lineas[j1 + 1]
+    assert any("Esc" in l for l in lineas)
+
+
+def _evento():
+    class Evento:
+        app = None
+    return Evento()
+
+
+def _tecla(vista, *teclas):
+    """Ejecuta lo que hace la vista con esas teclas, como lo haría la pantalla."""
+    vista.teclas().get_bindings_for_keys(teclas)[-1].handler(_evento())
+
+
+def test_jog_como_vista_del_area():
+    from prompt_toolkit.key_binding import KeyBindings
+    from prompt_toolkit.layout import Window
+
+    sim = Simulador(potencia=True)
+    j = Jog(sim, en_hilo=False)             # sin input/output: no abre una aplicación
+    assert isinstance(j.contenedor(), Window) and j.foco() is j.contenedor()
+    assert isinstance(j.teclas(), KeyBindings) and j.estilo() is not None
+    resultados = []
+    j.al_terminar = resultados.append
+    j.al_abrir()
+    j2 = sim.juntas[1]
+    for teclas in (("m",), ("2",), ("up",), ("up",)):
+        _tecla(j, *teclas)
+    assert sim.juntas[1] == j2 + 2 and j.banda()["animo"] == "normal"
+    _tecla(j, "escape")
+    assert resultados == [2] and j.app is None
+    j.al_cerrar()
+
+
+def test_jog_continuo_como_vista_para_el_hilo_al_cerrar():
+    b = JogFalso()
+    j = Jog(b)                              # con hilo, como en la consola
+    j.al_terminar = lambda r: None
+    j.al_abrir()
+    assert j._hilo is not None and j._hilo.is_alive()
+    j.pulsar("dx", 1)
+    time.sleep(0.15)
+    j.al_cerrar()
+    assert j._hilo is None and b.llamadas[0][0] == "mover" and b.llamadas[-1] == ("terminar",)
+
+
+class _IdleFalso:
+    """Lo que usa /jog de la consola. Sin pantalla, en_area corre la aplicación propia."""
+
+    def __init__(self, backend, teclas=None, con_pantalla=False):
+        self.backend, self.teclas, self.con_pantalla = backend, teclas, con_pantalla
+        self.interactivo, self.vistas = True, []
+        self.consola = Console(record=True, width=160, force_terminal=False)
+        self.cubo = type("Cubo", (), {"poner": lambda self, animo: None})()
+
+    def mostrar_error(self, texto):
+        self.consola.print(texto)
+
+    def en_area(self, vista):
+        self.vistas.append(vista)
+        vista.en_hilo = False
+        if not self.con_pantalla:
+            with create_pipe_input() as entrada:
+                entrada.send_text(self.teclas)
+                vista._input, vista._output = entrada, DummyOutput()
+                return vista.correr()
+        resultado = []
+        vista.al_terminar = resultado.append
+        vista.al_abrir()
+        try:
+            _tecla(vista, "m")
+            _tecla(vista, "up")
+            _tecla(vista, "q")
+        finally:
+            vista.al_cerrar()
+        return resultado[0]
+
+
+def test_comando_jog_usa_el_area_de_la_pantalla():
+    sim = Simulador(potencia=True)
+    j1 = sim.juntas[0]
+    idle = _IdleFalso(sim, con_pantalla=True)
+    ejecutar_comando(idle, "/jog")
+    assert len(idle.vistas) == 1 and sim.juntas[0] == j1 + 1
+    assert "Jog terminado: 1 movimiento(s)" in idle.consola.export_text()
+
+
+def test_comando_jog_sin_pantalla_abre_su_aplicacion():
+    sim = Simulador(potencia=True)
+    j1 = sim.juntas[0]
+    idle = _IdleFalso(sim, teclas="m" + ARRIBA + ARRIBA + "q")
+    ejecutar_comando(idle, "/jog")
+    assert sim.juntas[0] == j1 + 2 and idle.vistas[0].app is not None
+    assert "Jog terminado: 2 movimiento(s)" in idle.consola.export_text()
 
 
 # ---------------------------------------------------------------------------

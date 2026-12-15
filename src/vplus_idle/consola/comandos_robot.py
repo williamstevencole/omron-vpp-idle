@@ -167,10 +167,11 @@ def _jog(idle, args):
             b.leer_juntas()
         except Exception:  # noqa: BLE001
             pass
-    titulo = b.estado_corto().split("  X")[0]
     idle.cubo.poner("trabajando")
-    panel = Jog(b, titulo=titulo, real=real, pantalla_completa=idle.pantalla is not None)
-    n = idle.primer_plano(panel.correr)
+    # En el área izquierda, bajo la franja de Cubo y con el panel del robot a la vista
+    # (sin pantalla, el jog abre su propia aplicación)
+    panel = Jog(b, real=real)
+    n = idle.en_area(panel)
     if panel.aviso:
         idle.consola.print(f"[red]{escape(panel.aviso)}[/]")
     idle.cubo.poner("listo" if n else "normal")
