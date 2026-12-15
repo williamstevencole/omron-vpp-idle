@@ -39,7 +39,7 @@ def test_comando_desconocido(idle):
 
 def test_ayuda_no_se_come_los_corchetes(idle):
     ejecutar_comando(idle, "/ayuda")
-    assert "/alcance x y z [yaw pitch roll]" in salida(idle)
+    assert "/programa [nombre]" in salida(idle)
 
 
 def test_alcance_sin_ace_avisa(idle):

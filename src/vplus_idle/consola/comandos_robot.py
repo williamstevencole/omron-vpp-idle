@@ -53,7 +53,7 @@ def _ejecutar(idle, linea):
 # ---------------------------------------------------------------------------
 # Posiciones guardadas
 # ---------------------------------------------------------------------------
-@comando("/puntos", "Posiciones guardadas en el controlador, y si son alcanzables", "/posiciones")
+@comando("/puntos", "posiciones y si se alcanzan", "/posiciones", grupo="Movimiento")
 def _puntos(idle, args):
     b = _con_posiciones(idle)
     if not b:
@@ -88,7 +88,7 @@ def _puntos(idle, args):
                        "/punto <nombre> x y z la define sin moverse[/]")
 
 
-@comando("/aqui", "Guarda la posición actual con un nombre (HERE)   /aqui <nombre>")
+@comando("/aqui", "guardar la posición actual", args="nombre", grupo="Movimiento")
 def _aqui(idle, args):
     b = _con_posiciones(idle)
     nombre = b and _nombre(idle, args, "/aqui <nombre>")
@@ -100,7 +100,7 @@ def _aqui(idle, args):
                                      "listo", "green"))
 
 
-@comando("/punto", "Define una posición sin mover el robot   /punto <nombre> x y z [yaw pitch roll]")
+@comando("/punto", "definir sin moverse", args="nombre x y z", grupo="Movimiento")
 def _punto(idle, args):
     b = _con_posiciones(idle)
     nombre = b and _nombre(idle, args, "/punto <nombre> x y z [yaw pitch roll]")
@@ -121,7 +121,7 @@ def _punto(idle, args):
         idle.consola.print(idle.con_cubo(f"{nombre} definida", "listo", "green"))
 
 
-@comando("/ir", "Va a una posición guardada: se acerca por arriba y baja recto   /ir <nombre> [mm]")
+@comando("/ir", "ir a una posición guardada", args="nombre [mm]", grupo="Movimiento")
 def _ir(idle, args):
     b = _con_posiciones(idle)
     nombre = b and _nombre(idle, args, "/ir <nombre> [mm de aproximación]")
@@ -146,7 +146,7 @@ def _ir(idle, args):
 # ---------------------------------------------------------------------------
 # Jog
 # ---------------------------------------------------------------------------
-@comando("/jog", "Mueve el robot con el teclado, articulación por articulación (o en X Y Z)")
+@comando("/jog", "mover con el teclado", grupo="Movimiento")
 def _jog(idle, args):
     b = _con_posiciones(idle)
     if not b:
@@ -185,7 +185,7 @@ def _jog(idle, args):
 # ---------------------------------------------------------------------------
 # Programas en segundo plano
 # ---------------------------------------------------------------------------
-@comando("/correr", "Corre un programa sin bloquear la consola   /correr <programa>", "/fondo")
+@comando("/correr", "correr sin bloquear", "/fondo", args="nombre", grupo="Programas")
 def _correr(idle, args):
     if len(args) != 1:
         idle.uso("/correr <programa>")

@@ -2,11 +2,14 @@
 
 Para agregar un comando, escribir una función con el decorador @comando:
 
-    @comando("/hola", "Saluda   /hola <nombre>")
+    @comando("/hola", "saluda a alguien", args="nombre", grupo="Consola")
     def _hola(idle, args):
         idle.consola.print(f"Hola {args[0]}")
 
-La ayuda (/ayuda) y el autocompletado se arman solos con este registro.
+`args` son los argumentos como se muestran (en gris) junto al comando y la
+descripción es corta: cabe al lado en el menú de "/" y en /ayuda, que agrupa
+los comandos por `grupo` (ver GRUPOS). La ayuda y el autocompletado se arman
+solos con este registro.
 """
 
 import ipaddress
@@ -16,6 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
+from rich.console import Group
+from rich.padding import Padding
 from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
@@ -34,35 +39,51 @@ from .selector import Opcion
 @dataclass
 class Comando:
     funcion: Callable
+    descripcion: str          # corta: qué hace
+    args: str = ""            # cómo se muestran los argumentos: "nombre [mm]"
+    grupo: str = "Consola"
+    variantes: dict = field(default_factory=dict)  # "/cmd sub" -> (args, descripción), solo ayuda
+
+
+@dataclass(frozen=True)
+class Entrada:
+    """Una línea del menú de / y de /ayuda."""
+    nombre: str
+    args: str
     descripcion: str
-    variantes: dict = field(default_factory=dict)  # líneas extra para la ayuda
+    grupo: str
 
 
 COMANDOS: dict = {}       # "/nombre" -> Comando
 ALIAS: dict = {}          # "/alias" -> "/nombre"
 SALIR = ("/salir", "/exit", "/q")
+GRUPOS = ("Conexión", "Movimiento", "Robot", "Programas", "Consola")  # orden en /ayuda
 
 # Modo real: la velocidad del monitor multiplica la de los programas (SPEED 20 queda en 2 %)
 VELOCIDAD_REAL = 10
 VELOCIDAD_REAL_SIN_CONFIRMAR = 30
 
 
-def comando(nombre, descripcion, *alias, variantes=None):
+def comando(nombre, descripcion, *alias, args="", grupo="Consola", variantes=None):
     def registrar(funcion):
-        COMANDOS[nombre] = Comando(funcion, descripcion, variantes or {})
+        COMANDOS[nombre] = Comando(funcion, descripcion, args, grupo, variantes or {})
         for a in alias:
             ALIAS[a] = nombre
         return funcion
     return registrar
 
 
-def _ayuda_comandos() -> dict:
-    lineas = {}
+def entradas() -> list:
+    """Todos los comandos (y sus variantes) en orden alfabético, más /salir."""
+    lista = [Entrada("/salir", "", "sale del IDLE (o Ctrl+D)", "Consola")]
     for nombre, c in COMANDOS.items():
-        lineas[nombre] = c.descripcion
-        lineas.update(c.variantes)
-    lineas["/salir"] = "Sale del IDLE (o Ctrl+D)"
-    return lineas
+        lista.append(Entrada(nombre, c.args, c.descripcion, c.grupo))
+        lista += [Entrada(n, a, d, c.grupo) for n, (a, d) in c.variantes.items()]
+    return sorted(lista, key=lambda e: e.nombre)
+
+
+def _ayuda_comandos() -> dict:
+    return {e.nombre: e.descripcion for e in entradas()}
 
 
 def ejecutar_comando(idle, linea) -> bool:
@@ -93,27 +114,65 @@ def _requiere_ace(idle):
 # ---------------------------------------------------------------------------
 # Generales
 # ---------------------------------------------------------------------------
-@comando("/ayuda", "Muestra esta ayuda", "/help", "/?")
+@comando("/ayuda", "todos los comandos", "/help", "/?")
 def _ayuda(idle, args):
-    t = Table(title="Comandos del IDLE", border_style="cyan", show_lines=False)
-    t.add_column("Comando", style="yellow")
-    t.add_column("Qué hace")
-    for nombre, desc in _ayuda_comandos().items():
-        t.add_row(Text(nombre), Text(desc))  # Text: que "[offset]" no se lea como markup
-    idle.consola.print(t)
-    idle.consola.print(
-        "\n[bold]Todo lo que no empieza con /[/] es V+ y va al simulador o al controlador.\n"
-        "Las instrucciones de programa (MOVE, APPRO, OPENI...) se mandan como DO y se espera a que terminen.\n"
-        "Con ACE, los programas se crean en el proyecto (V+ Module) y aquí se corren con EXECUTE nombre.\n"
-        "\n[bold]Escribir un programa (simulador):[/] empieza con [yellow].PROGRAM nombre()[/], "
-        "escribe las líneas y termina con [yellow].END[/]. Luego [yellow]EXECUTE nombre[/].\n"
-        "[bold]En el simulador:[/] WHERE, HERE, SET, SPEED, ENABLE/DISABLE POWER, STATUS, LISTL, LISTR,\n"
-        "DIRECTORY, LISTP, EXECUTE, TYPE y dentro de programas MOVE(S), APPRO(S), DEPART(S), READY,\n"
-        "OPEN(I), CLOSE(I), DELAY, SIGNAL, PRINT, IF/ELSE/END, WHILE/DO/END, FOR/TO/STEP/END, CALL.\n"
-    )
+    idle.consola.print(panel_ayuda(idle.consola.width))
 
 
-@comando("/limpiar", "Limpia la pantalla", "/clear")
+# Colores de /ayuda (los del panel lateral): comando claro, argumentos grises, descripción atenuada
+_CMD, _ARGS, _DESC, _VPLUS = "#e0e0e0", "#6c7086", "#9a9ca8", "bold #8fb8e8"
+_SANGRIA, _ENTRE_COLUMNAS = 2, 4
+
+
+def panel_ayuda(ancho: int):
+    """Los comandos agrupados por tema, en dos columnas si caben (si no, en una)."""
+    por_grupo: dict = {}
+    for e in entradas():
+        if " " not in e.nombre:          # las variantes (/conectar real) van en el menú, no aquí
+            por_grupo.setdefault(e.grupo, []).append(e)
+    orden = [g for g in GRUPOS if g in por_grupo] + [g for g in por_grupo if g not in GRUPOS]
+
+    def medidas(grupos):
+        """(ancho de "comando args" + 2, ancho total de la línea más larga)."""
+        lista = [e for g in grupos for e in por_grupo[g]]
+        uso = max(len(e.nombre) + (len(e.args) + 1 if e.args else 0) for e in lista) + 2
+        return uso, max(uso + len(e.descripcion) for e in lista)
+
+    def bloque(grupo, uso):
+        lineas = [Text(grupo, style="bold")]
+        for e in por_grupo[grupo]:
+            linea = Text.assemble((e.nombre, _CMD), (" " + e.args if e.args else "", _ARGS))
+            linea.pad_right(uso - len(linea))
+            linea.append(e.descripcion, style=_DESC)
+            lineas.append(linea)
+        return Group(*lineas, Text(""))     # una línea en blanco entre grupos
+
+    columnas = [orden[0::2], orden[1::2]]
+    dos = len(orden) > 1
+    (uso_i, total_i), (uso_d, total_d) = medidas(columnas[0]), medidas(columnas[1] or columnas[0])
+    dos = dos and ancho >= _SANGRIA + total_i + _ENTRE_COLUMNAS + total_d
+    t = Table.grid(padding=(0, _ENTRE_COLUMNAS, 0, 0), pad_edge=False)
+    if dos:
+        t.add_column(min_width=total_i)
+        t.add_column()
+        for k, g in enumerate(columnas[0]):
+            der = columnas[1][k] if k < len(columnas[1]) else None
+            t.add_row(bloque(g, uso_i), bloque(der, uso_d) if der else "")
+    else:
+        uso, _ = medidas(orden)
+        t.add_column()
+        for g in orden:
+            t.add_row(bloque(g, uso))
+
+    vplus = Text("Todo lo que no empieza con / es V+ y va al robot:  ", style=_DESC)
+    for palabra, resto in (("WHERE", ""), ("MOVE", " pick"), ("EXECUTE", " programa")):
+        vplus.append(palabra, style=_VPLUS)
+        vplus.append(resto + "   ", style=_DESC)
+    vplus.rstrip()
+    return Padding(Group(t, vplus), (0, 0, 0, _SANGRIA))
+
+
+@comando("/limpiar", "limpia la pantalla", "/clear")
 def _limpiar(idle, args):
     idle.consola.clear()
 
@@ -121,7 +180,7 @@ def _limpiar(idle, args):
 # ---------------------------------------------------------------------------
 # Conexión
 # ---------------------------------------------------------------------------
-@comando("/ace", "Revisa si ACE está abierto y con un proyecto en emulación online")
+@comando("/ace", "¿ACE abierto y en emulación?", grupo="Conexión")
 def _ace(idle, args):
     estado = idle.con_espera("Revisando procesos de ACE...", buscar_ace)
     listo = bool(estado.emuladores)
@@ -131,9 +190,9 @@ def _ace(idle, args):
         idle.consola.print(Text(f"Conectado ahora a {idle.backend.estado_corto()}", style="dim"))
 
 
-@comando("/conectar", "Conecta a ACE: pregunta si es simulación (emulador) o robot real",
-         variantes={"/conectar emulador": "Directo al emulador de ACE   /conectar emulador [offset]",
-                    "/conectar real": "Directo a un robot real   /conectar real [IP] [offset]"})
+@comando("/conectar", "emulador de ACE o robot real", grupo="Conexión",
+         variantes={"/conectar emulador": ("[offset]", "directo al emulador de ACE"),
+                    "/conectar real": ("[IP] [offset]", "directo a un robot real")})
 def _conectar(idle, args):
     tipo = args[0].lower() if args else ""
     if tipo.isdigit():                       # /conectar 1020: atajo de antes
@@ -239,7 +298,7 @@ def _conectar_real(idle, args):
     idle.consola.print(panel_ficha(nuevo.ficha()))
 
 
-@comando("/desconectar", "Cierra la conexión y vuelve al simulador", "/sim")
+@comando("/desconectar", "vuelve al simulador", "/sim", grupo="Conexión")
 def _desconectar(idle, args):
     idle.cambiar_backend(Simulador(), "sim")
     idle.consola.print("[green]Desconectado. Modo simulador activo.[/]")
@@ -248,7 +307,7 @@ def _desconectar(idle, args):
 # ---------------------------------------------------------------------------
 # Robot
 # ---------------------------------------------------------------------------
-@comando("/robot", "Qué robot es y la posición de sus articulaciones", "/info")
+@comando("/robot", "ficha y articulaciones", "/info", grupo="Robot")
 def _robot(idle, args):
     b = idle.backend
     if not hasattr(b, "ficha"):
@@ -259,7 +318,7 @@ def _robot(idle, args):
     idle.consola.print(panel_ficha(b.ficha()))
 
 
-@comando("/estado", "Estado del robot: potencia, velocidad y posición")
+@comando("/estado", "potencia, velocidad, posición", grupo="Robot")
 def _estado(idle, args):
     b = idle.backend
     if not isinstance(b, BackendAce):
@@ -276,7 +335,7 @@ def _estado(idle, args):
     idle.consola.print(idle.con_cubo(t, "feliz"))
 
 
-@comando("/alcance", "¿Es alcanzable? (sin mover)   /alcance x y z [yaw pitch roll]")
+@comando("/alcance", "¿llega? sin moverse", args="x y z", grupo="Robot")
 def _alcance(idle, args):
     b = _requiere_ace(idle)
     if not b:
@@ -291,7 +350,7 @@ def _alcance(idle, args):
         idle.consola.print(idle.con_cubo("Alcanzable", "feliz", "green"))
 
 
-@comando("/velocidad", "Velocidad del monitor   /velocidad <1-100>")
+@comando("/velocidad", "velocidad del monitor", args="1-100", grupo="Robot")
 def _velocidad(idle, args):
     if len(args) != 1 or not args[0].isdigit() or not 1 <= int(args[0]) <= 100:
         idle.uso("/velocidad <1-100>")
@@ -308,7 +367,7 @@ def _velocidad(idle, args):
         idle.mostrar(idle.backend.ejecutar(f"SPEED {args[0]}"))
 
 
-@comando("/potencia", "Enciende o apaga la alta potencia   /potencia on|off")
+@comando("/potencia", "alta potencia", args="on|off", grupo="Robot")
 def _potencia(idle, args):
     if not args or args[0].lower() not in ("on", "off"):
         idle.uso("/potencia on|off")
@@ -321,7 +380,7 @@ def _potencia(idle, args):
         idle.mostrar(idle.backend.ejecutar("ENABLE POWER" if encender else "DISABLE POWER"))
 
 
-@comando("/parar", "ABORT 0: detiene el DO o programa en curso (también Ctrl+C)")
+@comando("/parar", "detener lo que corre", grupo="Movimiento")
 def _parar(idle, args):
     b = _requiere_ace(idle)
     if b:
@@ -329,7 +388,7 @@ def _parar(idle, args):
         idle.consola.print("[yellow]ABORT 0: se detiene al terminar el movimiento actual.[/]")
 
 
-@comando("/panico", "PANIC: detiene todos los robots de inmediato")
+@comando("/panico", "PANIC: parar todo ya", grupo="Programas")
 def _panico(idle, args):
     b = _requiere_ace(idle)
     if b:
@@ -340,8 +399,8 @@ def _panico(idle, args):
 # ---------------------------------------------------------------------------
 # Programas
 # ---------------------------------------------------------------------------
-@comando("/programa", "Lista los programas, o abre uno en el editor   /programa [nombre] [módulo]",
-         "/programas", "/prog")
+@comando("/programa", "listar, o abrir en el editor", "/programas", "/prog",
+         args="[nombre]", grupo="Programas")
 def _programa(idle, args):
     b = idle.backend
     if not hasattr(b, "guardar_programa"):
@@ -406,7 +465,7 @@ def _listar_programas(idle, b):
                             style="dim"))
 
 
-@comando("/cargar", "Carga los programas de un archivo .v2 al simulador o al controlador   /cargar archivo.v2")
+@comando("/cargar", "subir programas", args="archivo.v2", grupo="Programas")
 def _cargar(idle, args):
     if not args:
         idle.uso("/cargar archivo.v2")
@@ -442,7 +501,7 @@ def _cargar(idle, args):
             idle.consola.print(Text(f"Programa {nombre} cargado{donde}.", style="green"))
 
 
-@comando("/guardar", "Guarda los programas del simulador   /guardar archivo.v2")
+@comando("/guardar", "guardar los del simulador", args="archivo.v2", grupo="Programas")
 def _guardar(idle, args):
     if not isinstance(idle.backend, Simulador):
         idle.consola.print("[yellow]/guardar funciona con el simulador. En el controlador usa STORE.[/]")
