@@ -20,6 +20,7 @@ import clr  # noqa: E402
 clr.AddReference("Ace.Communication")
 from Ace.Communication.Services.Link import ActiveVLink  # noqa: E402
 
+from . import jog  # noqa: E402
 from .errores import VPlusError  # noqa: E402,F401 - se reexporta para quien importe de aqui
 from .posiciones import leer_listl  # noqa: E402
 from .programas import leer_mdirectory, lineas_con_error, nombre_del_programa, nombre_sin_firma  # noqa: E402
@@ -165,39 +166,78 @@ class AceRobot:
         """Como in_range(), para una variable de ubicacion: lista de motivos; vacia = alcanzable."""
         return motivos_inrange(int(self.eval(f"inrange({name})")))
 
-    # --- jog continuo (comando de monitor JOG) -------------------------------
-    # Cada JOG mueve el robot hasta 300 ms; para un movimiento continuo se repite con
-    # el modo -1 (mantener vivo) antes de que pasen esos 300 ms. Si la PC deja de
-    # mandarlo, el robot se detiene solo. Requisitos (manual de eV+, JOG):
-    # - el robot no puede estar tomado (ATTACH) por ninguna tarea: *Robot interlocked*;
-    # - al terminar hay que volver al modo COMP (5), o el siguiente ATTACH falla con
-    #   *COMP mode disabled*.
-    JOG_CONTINUE, JOG_JOINT, JOG_WORLD, JOG_TOOL, JOG_COMP = -1, 2, 3, 4, 5
-
-    def _jog(self, mode, axis, speed):
-        out = self.command(f"jog {self.robot}, {mode}, {axis}, {speed:g}")
+    # --- jog continuo (programa idle.jog, ver omron_ace.jog) -----------------
+    # El comando JOG de V+ no movio un Viper real (STATE(3) siguio en 5): este jog
+    # usa un programa que encadena movimientos cortos, como el modo pasos.
+    def _set(self, name, value):
+        """Asigna una variable global real con DO, sin esperas (la tarea 0 debe estar libre)."""
+        out = self.command(f"do {name} = {value:g}")
         if out.lstrip().startswith("*"):
-            raise VPlusError(f"JOG: {out.strip()}")
+            raise VPlusError(f"{name} = {value:g}: {out.strip()}")
 
-    def jog_start(self, axis, speed, mode=JOG_WORLD):
-        """Empieza a mover un eje a 'speed' % de la velocidad manual; el signo es la
-        direccion. Ejes en modo mundo: 1=X 2=Y 3=Z 4=RX 5=RY 6=RZ. Antes hay que soltar
-        el robot de la tarea 0 (do("detach")). Devuelve la posicion."""
-        self._jog_axis, self._jog_mode = axis, mode
-        self._jog(mode, axis, speed)
-        return self.where()
+    def jog_open(self, task=jog.TAREA):
+        """Carga idle.jog, suelta el robot de la tarea 0 y arranca el programa en 'task'.
+        Queda quieto hasta jog_move()."""
+        errores = self.send_program(jog.LINEAS, module=jog.MODULO)
+        if errores:
+            raise VPlusError(f"{jog.PROGRAMA}: el controlador marco error en las lineas {errores}")
+        for name, value in (("on", 1), ("eje", 0), ("paso", 0), ("vel", 0), ("ttl", 0)):
+            self.do(f"idle.jog.{name} = {value}")
+        self.do("detach")
+        self.execute(jog.PROGRAMA, task)
+        self._jog_task = task
 
-    def jog_continue(self):
-        """Mantiene vivo el jog: hay que llamarlo antes de que pasen 300 ms."""
-        self._jog(self.JOG_CONTINUE, getattr(self, "_jog_axis", 1), 0)
-        return self.where()
+    def jog_move(self, axis, step, speed):
+        """Empieza a mover: axis 1-6 (articulacion) u 11/12/13/16 (X/Y/Z/giro); step con
+        signo (grados o mm por movimiento corto); speed en % de la velocidad del monitor."""
+        self._set("idle.jog.eje", 0)          # que no use valores a medio escribir
+        self._set("idle.jog.paso", step)
+        self._set("idle.jog.vel", speed)
+        self._set("idle.jog.ttl", jog.TTL)
+        self._set("idle.jog.eje", axis)
 
-    def jog_stop(self):
-        """Detiene el jog y vuelve al modo COMP (control de programa)."""
+    def jog_keep(self):
+        """Mantiene vivo el movimiento. Lanza VPlusError si el programa se detuvo por un
+        error (fuera de alcance, limite de articulacion...)."""
+        self._jog_check()
+        self._set("idle.jog.ttl", jog.TTL)
+
+    def jog_halt(self):
+        """Deja de mover: termina el movimiento corto en curso y se queda quieto."""
+        self._set("idle.jog.eje", 0)
+        self._jog_check()
+
+    def _jog_check(self):
+        task = getattr(self, "_jog_task", None)
+        if task is None or self.task_running(task):
+            return
+        self._jog_task = None
+        error = self.last_error(task)
+        raise VPlusError(f"{error[0]} {error[1]}" if error else f"{jog.PROGRAMA} se detuvo")
+
+    def jog_close(self, timeout=3.0):
+        """Termina idle.jog (o lo aborta si no termina) y toma el robot otra vez para DO."""
+        task = getattr(self, "_jog_task", None)
+        self._jog_task = None
         try:
-            self._jog(getattr(self, "_jog_mode", self.JOG_WORLD), getattr(self, "_jog_axis", 1), 0)
+            if task is not None and self.task_running(task):
+                self._set("idle.jog.eje", 0)
+                self._set("idle.jog.on", 0)
+                t0 = time.time()
+                while self.task_running(task):
+                    if time.time() - t0 > timeout:
+                        self.command(f"abort {task}")
+                        break
+                    time.sleep(0.05)
+            if task is not None:
+                with self._lock:
+                    self._check_open()
+                    try:
+                        self.link.Kill(task)
+                    except Exception:  # noqa: BLE001 - la tarea ya estaba vacia
+                        pass
         finally:
-            self._jog(self.JOG_COMP, 0, 0)
+            self.take_robot(kill_stopped=False)
 
     # --- programas en ejecucion ---------------------------------------------
     def execute(self, program, task=0):

@@ -295,44 +295,41 @@ class BackendAce:
         self.robot.set_location(nombre, *valores)
 
     # -- jog continuo (backends.base.ConJogContinuo) ------------------------
-    EJES_JOG = {"dx": 1, "dy": 2, "dz": 3, "droll": 6}
+    # Programa idle.jog en el controlador (omron_ace.jog): encadena movimientos
+    # cortos mientras la consola lo mantiene vivo.
+    EJES_JOG = {"dx": 11, "dy": 12, "dz": 13, "droll": 16}
 
     def leer_juntas(self):
         self.juntas = tuple(self.robot.joints())
         return self.juntas
 
+    @staticmethod
+    def paso_jog(eje, velocidad):
+        """Tamaño de cada movimiento corto: crece con la velocidad para que dure ~0,1 s.
+        Más chico = para antes al soltar, pero a más velocidad hace falta más largo."""
+        if eje in ("dx", "dy", "dz"):
+            return max(1.0, velocidad / 10)        # mm: 25 % → 2,5 mm
+        return max(0.5, velocidad / 25)            # grados: 25 % → 1°
+
     def jog_mover(self, eje, signo, velocidad):
-        """Mientras se llame seguido, el robot se mueve a 'velocidad' % de la velocidad
-        manual. eje: "j1".."j6" (una articulación) o dx, dy, dz, droll (mundo). La
-        primera llamada (o un cambio de eje) arranca el jog; las siguientes lo mantienen
-        vivo."""
+        """Mientras se llame seguido, el robot se mueve en 'eje' ("j1".."j6" o dx, dy,
+        dz, droll) a 'velocidad' % de la velocidad del monitor. Devuelve la posición."""
         if not getattr(self, "_jog_sesion", False):
-            # JOG no funciona con el robot tomado por una tarea (*Robot interlocked*):
-            # se suelta de la tarea 0 y jog_terminar() lo vuelve a tomar.
-            self.robot.do("detach")
+            self.robot.jog_open()                  # suelta la tarea 0 y arranca idle.jog
             self._jog_sesion = True
         clave = (eje, signo, velocidad)
         try:
             if getattr(self, "_jog", None) != clave:
                 self._jog = None
-                if eje.startswith("j"):
-                    modo, eje_jog = self.robot.JOG_JOINT, int(eje[1:])
-                else:
-                    modo, eje_jog = self.robot.JOG_WORLD, self.EJES_JOG[eje]
-                pose = self.robot.jog_start(eje_jog, signo * velocidad, mode=modo)
-                # Si el controlador ignoró el JOG, sigue en modo COMP (probado con un
-                # robot real: JOG respondió sin error y STATE(3) siguió en 5).
-                if int(self.robot.eval("state(3)")) == self.robot.JOG_COMP:
-                    raise VPlusError("el controlador ignoró JOG (sigue en control de programa, "
-                                     "STATE(3)=5)")
+                eje_jog = int(eje[1:]) if eje.startswith("j") else self.EJES_JOG[eje]
+                self.robot.jog_move(eje_jog, signo * self.paso_jog(eje, velocidad), velocidad)
                 self._jog = clave
             else:
-                pose = self.robot.jog_continue()
+                self.robot.jog_keep()
         except Exception:
             self._jog = None
             raise
-        if pose:
-            self.pose = pose
+        self.pose = self.robot.where()
         self.leer_juntas()
         return self.pose
 
@@ -340,19 +337,19 @@ class BackendAce:
         if getattr(self, "_jog", None) is None:
             return
         self._jog = None
-        self.robot.jog_stop()
+        self.robot.jog_halt()
 
     def jog_terminar(self):
-        """Al salir de /jog: para, vuelve al modo COMP y toma el robot otra vez para DO."""
+        """Al salir de /jog: termina idle.jog y toma el robot otra vez para DO."""
         if not getattr(self, "_jog_sesion", False):
             return
         self._jog_sesion = False
+        self._jog = None
         try:
-            self._jog = True        # fuerza jog_stop: vuelve al modo COMP aunque ya estuviera parado
-            self.jog_detener()
+            self.robot.jog_close()
         finally:
-            self.robot.take_robot(kill_stopped=False)
             self.pose = self.robot.where()
+            self.leer_juntas()
 
     def mover_articulacion(self, junta, cambio):
         """Jog en pasos: mueve una sola articulación (DRIVE), en grados o mm."""

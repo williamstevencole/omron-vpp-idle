@@ -47,7 +47,7 @@ ESPERA_REPETICION = 0.15  # s
 INTERVALO = 0.05          # s entre llamadas al controlador (mantiene vivo el jog)
 
 # Niveles que se eligen con +/-; con el robot real no se ofrece el último.
-VELOCIDADES = [5, 20, 50]           # % de la velocidad manual (continuo)
+VELOCIDADES = [25, 50, 100]         # % de la velocidad del monitor (continuo)
 PASOS_ARTICULAR = [1, 5, 15]        # grados (mm si la articulación es lineal)
 PASOS_MUNDO = [1, 10, 50]           # mm (grados para el giro: 1, 5, 15)
 GIRO_POR_PASO = {1: 1, 10: 5, 50: 15}

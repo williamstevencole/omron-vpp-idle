@@ -34,7 +34,6 @@ class RobotFalso:
         self.corriendo = False
         self.salida = None
         self.jogs = []
-        self.modo_jog = 5
 
     def command(self, texto):
         self.enviados.append(texto)
@@ -47,7 +46,7 @@ class RobotFalso:
         return f"(respuesta a {texto})"
 
     def eval(self, expr):
-        return {"state(1)": 4.0, "speed(1)": self.velocidad, "state(3)": float(self.modo_jog),
+        return {"state(1)": 4.0, "speed(1)": self.velocidad,
                 "error(0)": float(self.error), "task(1,0)": 0.0}[expr]
 
     def do(self, instruccion):
@@ -121,25 +120,29 @@ class RobotFalso:
     def location_in_range(self, name):
         return self.in_range(*self.posiciones[name])
 
-    # -- jog continuo ----------------------------------------------------------
-    JOG_CONTINUE, JOG_JOINT, JOG_WORLD, JOG_TOOL, JOG_COMP = -1, 2, 3, 4, 5
-    jog_error = None     # si no es None, jog_start lo lanza (como *Robot interlocked*)
-    jog_ignorado = False  # como el robot real: JOG sin error pero sigue en modo COMP
+    # -- jog continuo (programa idle.jog) ---------------------------------------
+    jog_error = None     # si no es None, jog_open lo lanza (como *Robot power off*)
+    jog_cae = None       # si no es None, jog_keep lo lanza (el programa se detuvo)
 
-    def jog_start(self, axis, speed, mode=3):
+    def jog_open(self):
         if self.jog_error:
             raise VPlusError(self.jog_error)
-        self.jogs.append(("start", mode, axis, speed))
-        self.modo_jog = 5 if self.jog_ignorado else mode
-        return tuple(self.pose)
+        self.jogs.append(("open",))
 
-    def jog_continue(self):
-        self.jogs.append(("continue",))
-        return tuple(self.pose)
+    def jog_move(self, axis, step, speed):
+        self.jogs.append(("move", axis, step, speed))
 
-    def jog_stop(self):
-        self.jogs.append(("stop",))
-        self.modo_jog = 5
+    def jog_keep(self):
+        if self.jog_cae:
+            raise VPlusError(self.jog_cae)
+        self.jogs.append(("keep",))
+
+    def jog_halt(self):
+        self.jogs.append(("halt",))
+
+    def jog_close(self):
+        self.jogs.append(("close",))
+        self.enviados.append("take_robot sin kill")
 
     # -- programas en ejecución -------------------------------------------------
     def on_output(self, callback):

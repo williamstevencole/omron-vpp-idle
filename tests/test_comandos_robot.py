@@ -236,7 +236,7 @@ def test_jog_continuo_se_mueve_mientras_la_tecla_sigue_apretada():
     for t in (0.55, 0.6, 0.65):             # repeticiones automáticas
         j.pulsar("dx", 1, ahora=t)
         j.tick(ahora=t + 0.01)
-    assert b.llamadas == [("mover", "dx", 1, 5)] * 6 and j.moviendo
+    assert b.llamadas == [("mover", "dx", 1, 25)] * 6 and j.moviendo
     j.tick(ahora=0.9)                       # no llegó otra repetición: se soltó
     assert b.llamadas[-1] == ("detener",) and not j.moviendo and j.movimientos == 1
 
@@ -249,7 +249,7 @@ def test_jog_continuo_cambia_de_direccion_y_velocidad():
     j.tick(ahora=0.01)
     j.pulsar("dy", -1, ahora=0.02)          # otra flecha: cambia de dirección enseguida
     j.tick(ahora=0.03)
-    assert b.llamadas == [("mover", "dy", 1, 20), ("mover", "dy", -1, 20)]
+    assert b.llamadas == [("mover", "dy", 1, 50), ("mover", "dy", -1, 50)]
 
 
 def test_jog_continuo_espacio_para_y_al_salir_se_termina():
@@ -284,7 +284,7 @@ def test_jog_continuo_error_de_potencia_no_cambia_de_modo():
 
 def test_jog_continuo_real_ofrece_velocidades_bajas():
     j = panel(JogFalso(), real=True)
-    assert j.niveles == [5, 20]
+    assert j.niveles == [25, 50]
 
 
 def test_jog_continuo_en_el_simulador_avanza_con_el_tiempo():
@@ -296,48 +296,48 @@ def test_jog_continuo_en_el_simulador_avanza_con_el_tiempo():
     assert sim.pose[0] == pytest.approx(x + 20 * 2.5 * 0.1, abs=0.5)
 
 
-def test_jog_continuo_con_ace_suelta_el_robot_y_lo_vuelve_a_tomar(backend_ace, robot_falso):
+def test_jog_continuo_con_ace_usa_el_programa_idle_jog(backend_ace, robot_falso):
     r = robot_falso[0]
-    backend_ace.jog_mover("j2", -1, 20)
-    backend_ace.jog_mover("j2", -1, 20)
-    backend_ace.jog_mover("dz", 1, 20)        # otro eje: arranca de nuevo
+    backend_ace.jog_mover("j2", -1, 50)
+    backend_ace.jog_mover("j2", -1, 50)
+    backend_ace.jog_mover("dz", 1, 25)         # otro eje: cambia lo que mueve
     backend_ace.jog_detener()
-    assert r.enviados.count("do detach") == 1  # una vez por sesión, antes del primer JOG
-    assert r.jogs == [("start", 2, 2, -20), ("continue",), ("start", 3, 3, 20), ("stop",)]
+    assert r.jogs == [("open",), ("move", 2, -2.0, 50), ("keep",),
+                      ("move", 13, 2.5, 25), ("halt",)]
     assert backend_ace.juntas == (-44.4, 88.8, 92.5, 44.4)
-    backend_ace.jog_terminar()                 # vuelve a COMP y toma el robot
-    assert r.jogs[-1] == ("stop",) and r.enviados[-1] == "take_robot sin kill"
+    backend_ace.jog_terminar()                  # termina idle.jog y toma el robot
+    assert r.jogs[-1] == ("close",) and r.enviados[-1] == "take_robot sin kill"
 
 
-def test_jog_continuo_con_ace_avisa_si_el_controlador_lo_ignora(backend_ace, robot_falso):
+def test_jog_continuo_con_ace_error_durante_el_movimiento(backend_ace, robot_falso):
     r = robot_falso[0]
-    r.jog_ignorado = True                      # lo que pasó con el robot real
-    with pytest.raises(VPlusError, match="ignoró JOG"):
-        backend_ace.jog_mover("j1", 1, 5)
-
-
-def test_jog_continuo_con_ace_error_del_controlador(backend_ace, robot_falso):
-    r = robot_falso[0]
-    r.jog_error = "JOG: *Robot interlocked*"
-    with pytest.raises(VPlusError, match="interlocked"):
-        backend_ace.jog_mover("dy", 1, 5)
-    backend_ace.jog_terminar()
-    assert r.enviados[-1] == "take_robot sin kill"
+    r.jog_cae = "-1003 Joint 3 limit"
+    backend_ace.jog_mover("j3", 1, 25)
+    with pytest.raises(VPlusError, match="limit"):
+        backend_ace.jog_mover("j3", 1, 25)
 
 
 def test_jog_panel_devuelve_el_robot_si_el_continuo_falla(backend_ace, robot_falso):
     r = robot_falso[0]
-    r.jog_error = "JOG: *Robot power off*"
+    r.jog_error = "*Robot power off*"
     j = panel(backend_ace)
     j.pulsar("dx", 1, ahora=0.0)
     j.tick(ahora=0.01)
     assert not j.continuo and "Robot power off" in j.mensaje[1]
-    assert r.enviados[-1] == "take_robot sin kill"
+
+
+def test_programa_idle_jog_es_valido():
+    from omron_ace import jog as programa
+    from omron_ace.programas import nombre_del_programa
+    assert nombre_del_programa(programa.LINEAS) == programa.PROGRAMA
+    assert programa.LINEAS[-1] == ".END"
+    assert sum(l.strip().startswith(("WHILE", "IF", "CASE")) for l in programa.LINEAS) == \
+        sum(l.strip() == "END" for l in programa.LINEAS)
 
 
 def test_jog_dibuja_articulaciones_y_resalta_la_elegida():
     texto = "".join(t for _, t in panel(Simulador(potencia=True))._dibujar())
-    assert "JOG articular · continuo" in texto and "velocidad 5 %" in texto
+    assert "JOG articular · continuo" in texto and "velocidad 25 %" in texto
     assert "J6" in texto and "1-6 articulación" in texto and "Tab mundo" in texto
     j = panel(Simulador(potencia=True))
     j.elegir_junta(3)

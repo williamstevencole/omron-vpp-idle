@@ -74,9 +74,10 @@ with AceRobot(port_offset=1020) as r:
 | `here(nombre)` | Guarda la posición actual (`DO HERE`). |
 | `set_location(nombre, x, y, z, yaw=0, pitch=180, roll=180)` | Define una posición sin mover el robot (`DO SET nombre = TRANS(...)`). |
 | `location_in_range(nombre) -> list[str]` | Como `in_range()`, para una posición guardada. |
-| `jog_start(eje, velocidad, mode=JOG_WORLD)` | Comando de monitor `JOG`: mueve un eje (modo mundo: 1=X 2=Y 3=Z 4=RX 5=RY 6=RZ) a `velocidad` % de la velocidad manual durante 300 ms; el signo es la dirección. Antes hay que soltar el robot con `do("detach")`. *No probado con el controlador.* |
-| `jog_continue()` | `JOG` modo -1: sigue otros 300 ms. Repetirlo antes de que pasen para un movimiento continuo; si se deja de llamar, el robot se detiene. |
-| `jog_stop()` | Velocidad 0 y modo COMP (`JOG` modo 5). Después, `take_robot()` para volver a usar `DO`. |
+| `jog_open(task=1)` | Carga el programa `idle.jog` (módulo `idle`), suelta el robot de la tarea 0 y lo arranca en `task`. Queda quieto. *No probado con el controlador.* |
+| `jog_move(eje, paso, velocidad)` | Empieza a mover: `eje` 1-6 (articulación) u 11/12/13/16 (X/Y/Z/giro), `paso` con signo (grados o mm de cada movimiento corto), `velocidad` en % del monitor. |
+| `jog_keep()` | Mantiene vivo el movimiento; llamarlo seguido. Lanza `VPlusError` si el programa se detuvo por un error (límite, alcance). |
+| `jog_halt()` / `jog_close()` | Para / termina `idle.jog` y vuelve a tomar el robot para `DO`. |
 | `execute(programa, task=0)` | Arranca un programa y regresa **sin esperar**. Lanza `VPlusError` si no arranca. |
 | `task_running(task=0) -> bool` | Si la tarea sigue ejecutando. |
 | `last_error(task=0) -> (código, mensaje) \| None` | El último error de la tarea. |

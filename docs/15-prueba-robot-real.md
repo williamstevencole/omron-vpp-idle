@@ -83,10 +83,10 @@ El panel arranca en **articular**: se elige la articulación con su número y se
 | 4.6 | `3`, `↑`, `↓` | J3 (codo) ±1° | |
 | 4.7 | `5`, `+`, `↑`, `↓` | J5 (muñeca) ±5° | |
 | 4.8 | `→` y `←` | Cambia de articulación resaltada, sin mover el robot | |
-| 4.9 | `M` | Cambia a **continuo**: `velocidad 5 %` | |
+| 4.9 | `M` | Cambia a **continuo**: `velocidad 25 %` (del monitor) | |
 | 4.10 | `1`, mantener `↑` 1 segundo y soltar | J1 gira **de forma fluida** mientras está apretada y **para al soltar**. Si sale `Jog continuo no disponible (…)`, anota el mensaje completo; el panel sigue en pasos | |
 | 4.11 | Mantener `↓` y apretar `Espacio` | Para de inmediato | |
-| 4.12 | `+` y mantener `↑` medio segundo | Más rápido (20 %) | |
+| 4.12 | `+` y mantener `↑` medio segundo | Más rápido (50 %) | |
 | 4.13 | `Tab` | Cambia a **mundo** (X Y Z). Repetir 4.10 con `→`: mueve en X | |
 | 4.14 | Mantener una tecla y desconectar el cable de red *(solo si el encargado lo autoriza)* | El robot **para solo** al dejar de recibir la señal | |
 | 4.15 | `Esc` | Sale. Muestra la posición y las articulaciones finales | |
@@ -94,20 +94,15 @@ El panel arranca en **articular**: se elige la articulación con su número y se
 
 ### Si el jog continuo no mueve el robot
 
-Prueba el comando `JOG` a mano, fuera de `/jog`, para ver el error exacto. Cada `JOG` mueve el robot **0,3 s**, así que el movimiento es corto:
+El modo continuo carga el programa `idle.jog` y lo corre en la tarea 1. Con el panel abierto y la tecla apretada, en otra consola o después de salir, revisa:
 
 ```
-V+ ❯ DO DETACH                # suelta el robot de la consola (JOG lo exige)
-V+ ❯ JOG (st) 1, 2, 1, 10     # robot 1, modo articular, J1, 10 %: gira 0,3 s
-V+ ❯ LISTR st                 # 1 = funcionó; negativo = código de error
-V+ ❯ LISTR STATE(3)           # 2 = jog articular activo; 5 = lo ignoró (control de programa)
-V+ ❯ JOG 1, 5, 0, 0           # vuelve al modo COMP: SIEMPRE antes de seguir
-V+ ❯ DO ATTACH                # la consola vuelve a tomar el robot
+V+ ❯ STATUS                   # ¿idle.jog aparece en la tarea 1? ¿con qué error?
+V+ ❯ LISTR ERROR(1)           # último error de la tarea 1 (0 = ninguno)
+V+ ❯ /programa idle.jog       # ¿el controlador marcó alguna línea con error?
 ```
 
-Con el Viper, `JOG 1, 3, 1, 10` (mundo) respondió sin error, pero el robot no se movió y `STATE(3)` siguió en 5. `LISTR st` dice el motivo.
-
-Anota la respuesta de cada línea. Si `JOG` responde con un error entre asteriscos (`*Robot interlocked*`, `*Robot power off*`, `*COMP mode disabled*`...), ese es el motivo.
+Anota lo que salga y el mensaje del panel. Si `idle.jog` quedó colgado en la tarea 1: `ABORT 1`, `KILL 1` y `DO ATTACH`.
 
 ## Fase 5. Posiciones guardadas
 
