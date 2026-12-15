@@ -23,17 +23,18 @@ omron-vpp-idle/
 │       ├── lenguaje.py       Palabras clave y colores de V+
 │       ├── consola/          La interfaz
 │       │   ├── app.py        El bucle: leer → decidir → mostrar
-│       │   ├── comandos.py   Los comandos / (registro con decorador)
+│       │   ├── comandos.py   Los comandos / (registro con decorador: args y grupo de /ayuda)
 │       │   ├── comandos_robot.py  /puntos, /aqui, /punto, /ir, /jog, /correr
-│       │   ├── pantalla.py   Pantalla completa: salida, prompt y diálogos; los comandos corren en un hilo
-│       │   ├── lateral.py    Panel lateral con el robot en vivo
+│       │   ├── pantalla.py   Pantalla completa: franja, salida, prompt y diálogos (70 %) y panel lateral (30 %); los comandos corren en un hilo
+│       │   ├── banda.py      Franja fija de arriba: Cubo, qué está pasando y la torre de luces
+│       │   ├── lateral.py    Panel lateral con el robot en vivo y sus articulaciones con límites
 │       │   ├── ficha.py      Ficha del robot (/robot)
 │       │   ├── jog.py        Panel del jog con las flechas
 │       │   ├── ejecucion.py  Correr V+ en un hilo, animación y Ctrl+C
-│       │   ├── completado.py Autocompletado
+│       │   ├── completado.py Autocompletado y menú de comandos al escribir /
 │       │   ├── selector.py   Menú de opciones con flechas (Sí / No, a qué conectarse)
-│       │   └── estilos.py    Colores del prompt
-│       ├── editor/           Editor de programas a pantalla completa (/programa)
+│       │   └── estilos.py    Colores de la pantalla, el prompt y el menú
+│       ├── editor/           Editor de programas a pantalla completa (/programa): editor.py la lógica, vista.py el dibujo
 │       ├── backends/         A quién se mandan las líneas de V+
 │       │   ├── base.py       Resultado y los contratos Backend, ConProgramas y ConPosiciones
 │       │   ├── ace.py        BackendAce: el controlador por omron_ace
