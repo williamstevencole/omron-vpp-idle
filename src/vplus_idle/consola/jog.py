@@ -47,7 +47,8 @@ ESPERA_REPETICION = 0.15  # s
 INTERVALO = 0.05          # s entre llamadas al controlador (mantiene vivo el jog)
 
 # Niveles que se eligen con +/-; con el robot real no se ofrece el último.
-VELOCIDADES = [25, 50, 100]         # % de la velocidad del monitor (continuo)
+VELOCIDADES = [10, 20, 35, 50, 75, 100]   # % de la velocidad del monitor (continuo).
+# Con la aceleración de fábrica, más de 25 % forzaba al Viper: idle.jog la baja (ACCEL).
 PASOS_ARTICULAR = [1, 5, 15]        # grados (mm si la articulación es lineal)
 PASOS_MUNDO = [1, 10, 50]           # mm (grados para el giro: 1, 5, 15)
 GIRO_POR_PASO = {1: 1, 10: 5, 50: 15}
@@ -107,11 +108,10 @@ class Jog:
     @property
     def niveles(self):
         if self.continuo:
-            n = VELOCIDADES
-        elif self.articular:
-            n = PASOS_ARTICULAR
-        else:
-            n = PASOS_MUNDO
+            # Es un % de la velocidad del monitor, que con el robot real ya arranca baja
+            # (10 %): se ofrecen todas. El tope lo pone /velocidad.
+            return VELOCIDADES
+        n = PASOS_ARTICULAR if self.articular else PASOS_MUNDO
         return n[:-1] if self.real else n
 
     @property
@@ -122,6 +122,9 @@ class Jog:
     def nivel(self):
         v = self.valor_nivel
         if self.continuo:
+            monitor = getattr(self.backend, "velocidad", None)
+            if isinstance(monitor, (int, float)) and monitor > 0:
+                return f"velocidad {v} % del monitor (≈{v * monitor / 100:g} % real)"
             return f"velocidad {v} %"
         if self.articular:
             return f"paso {v}° (mm si la articulación es lineal)"
@@ -221,8 +224,7 @@ class Jog:
                 self.continuo = not self.continuo
                 self.i_nivel = 0
                 if self.continuo:
-                    self.aviso = ""
-                    self._usado = False         # reintenta desde cero
+                    self.aviso = ""             # reintenta: la próxima tecla vuelve a probar
                 self.mensaje = ("", "Continuo: mantén la tecla para mover." if self.continuo
                                 else "Pasos: cada pulsación es un movimiento corto.")
 
@@ -321,7 +323,7 @@ class Jog:
 
     # -- modo pasos -----------------------------------------------------------
     def mover(self, eje, signo):
-        if self.moviendo:
+        if self.moviendo and not self._en_jog:   # un paso en curso (el continuo se cierra abajo)
             return
         v = self.valor_nivel
         self.moviendo = True
@@ -329,6 +331,7 @@ class Jog:
         def trabajo():
             try:
                 with self._candado:
+                    self._cerrar_continuo()     # idle.jog tiene el robot: se lo devuelve a la consola
                     if eje.startswith("j"):
                         self.backend.mover_articulacion(int(eje[1:]), v * signo)
                         hecho = f"J{eje[1:]} {v * signo:+g}"
@@ -375,10 +378,14 @@ class Jog:
         """Para el robot si quedó en jog y lo devuelve al control de programa."""
         with self._candado:
             self.soltar()
-            self._detener()
-            if self._usado:
-                self._usado = False
-                self.backend.jog_terminar()
+            self._cerrar_continuo()
+
+    def _cerrar_continuo(self):
+        """Si hubo jog continuo, lo termina (el robot vuelve a la consola). Con el candado."""
+        self._detener()
+        if self._usado:
+            self._usado = False
+            self.backend.jog_terminar()
 
 
 def _motivo(e) -> str:

@@ -37,6 +37,7 @@ class AceRobot:
         # Un solo comando a la vez por el enlace: permite leer la posicion desde otro
         # hilo (por ejemplo, una interfaz) mientras se espera a que termine un movimiento.
         self._lock = threading.RLock()
+        self._do_lock = threading.RLock()   # un DO a la vez: la tarea 0 no acepta dos (-311)
         self._closed = False
         self.link = ActiveVLink()
         self.link.OpenEthernet(ip, port_offset)
@@ -65,10 +66,19 @@ class AceRobot:
         return float(self.command(f"listr {expr}"))
 
     def do(self, statement, timeout=60.0):
-        """Ejecuta una instruccion V+ con DO, espera a que termine y lanza VPlusError si fallo."""
-        self.command(f"do {statement}")
-        self.wait_idle(timeout)
-        err = int(self.eval("error(0)"))  # ultimo error de la tarea 0 (0 = sin error)
+        """Ejecuta una instruccion V+ con DO, espera a que termine y lanza VPlusError si fallo.
+
+        Un DO a la vez, y solo con la tarea 0 libre: si no, el controlador responde
+        -311 Invalid when program task active (visto con un robot real)."""
+        with self._do_lock:
+            t0 = time.time()
+            while self.task_running(0):         # un DO anterior que todavia no termina
+                if time.time() - t0 > 2.0:
+                    raise VPlusError(f"{statement!r}: la tarea 0 esta ejecutando un programa")
+                time.sleep(0.02)
+            self.command(f"do {statement}")
+            self.wait_idle(timeout)
+            err = int(self.eval("error(0)"))  # ultimo error de la tarea 0 (0 = sin error)
         if err < 0:
             msg = self.link.GetErrorString(err)
             if -1099 <= err <= -1000:
@@ -169,77 +179,85 @@ class AceRobot:
     # --- jog continuo (programa idle.jog, ver omron_ace.jog) -----------------
     # El comando JOG de V+ no movio un Viper real (STATE(3) siguio en 5): este jog
     # usa un programa que encadena movimientos cortos, como el modo pasos.
-    def _set(self, name, value):
-        """Asigna una variable global real con DO, sin esperas (la tarea 0 debe estar libre)."""
-        out = self.command(f"do {name} = {value:g}")
-        if out.lstrip().startswith("*"):
-            raise VPlusError(f"{name} = {value:g}: {out.strip()}")
+    # Las variables se escriben con SetR de la DLL, no con DO: varios DO seguidos
+    # chocan en la tarea 0 (-311 Invalid when program task active, visto en el robot).
+    def set_real(self, name, value):
+        """Asigna una variable global real (SetR), sin usar ninguna tarea."""
+        self._net(f"SetR {name}", self.link.SetR, name, float(value))
 
     def jog_open(self, task=jog.TAREA):
         """Carga idle.jog, suelta el robot de la tarea 0 y arranca el programa en 'task'.
         Queda quieto hasta jog_move()."""
+        self._jog_task = task
         # Un intento anterior puede haber dejado idle.jog detenido en la tarea: no se
         # puede recargar un programa que esta en la pila (-366). Se saca primero.
-        self._jog_task = task
         self._jog_clear(task)
         errores = self.send_program(jog.LINEAS, module=jog.MODULO)
         if errores:
             raise VPlusError(f"{jog.PROGRAMA}: el controlador marco error en las lineas {errores}")
         for name, value in (("on", 1), ("eje", 0), ("paso", 0), ("vel", 0), ("ttl", 0)):
-            self.do(f"idle.jog.{name} = {value}")
+            self.set_real(f"idle.jog.{name}", value)
         self.do("detach")
         self.execute(jog.PROGRAMA, task)
+        t0 = time.time()                      # que arranque antes de pedirle movimientos
+        while True:
+            estado = int(self.eval(f"task(1,{task})"))
+            if estado == 4:
+                return
+            if estado in (2, 3) or time.time() - t0 > 2.0:   # 2 error, 3 abortado
+                error = self.last_error(task)
+                raise VPlusError(f"{jog.PROGRAMA} no arranco (estado {estado})" +
+                                 (f": {error[0]} {error[1]}" if error else ""))
+            time.sleep(0.05)
 
     def _jog_clear(self, task):
-        """Aborta y vacia la tarea del jog. Devuelve el error que tenia, o None."""
-        error = None
+        """Aborta (si ejecuta) y vacia la tarea del jog."""
         if self.task_running(task):
             try:
                 self.command(f"abort {task}")
             except VPlusError:
-                pass                      # termino justo antes: ya no esta activa
+                pass                          # termino justo antes: ya no esta activa
             t0 = time.time()
             while self.task_running(task) and time.time() - t0 < 3.0:
                 time.sleep(0.05)
-        try:
-            error = self.last_error(task)
-        except VPlusError:
-            pass
         with self._lock:
             self._check_open()
             try:
                 self.link.Kill(task)
             except Exception:  # noqa: BLE001 - la tarea ya estaba vacia
                 pass
-        return error
 
     def jog_move(self, axis, step, speed):
         """Empieza a mover: axis 1-6 (articulacion) u 11/12/13/16 (X/Y/Z/giro); step con
-        signo (grados o mm por movimiento corto); speed en % de la velocidad del monitor."""
-        self._set("idle.jog.eje", 0)          # que no use valores a medio escribir
-        self._set("idle.jog.paso", step)
-        self._set("idle.jog.vel", speed)
-        self._set("idle.jog.ttl", jog.TTL)
-        self._set("idle.jog.eje", axis)
+        signo (grados o mm por movimiento corto); speed en % de la velocidad del monitor.
+        Si idle.jog se detuvo (por un error anterior), lo vuelve a arrancar."""
+        task = getattr(self, "_jog_task", None)
+        if task is None or not self.task_running(task):
+            self.jog_open(jog.TAREA if task is None else task)
+        self.set_real("idle.jog.eje", 0)      # que no use valores a medio escribir
+        self.set_real("idle.jog.paso", step)
+        self.set_real("idle.jog.vel", speed)
+        self.set_real("idle.jog.ttl", jog.TTL)
+        self.set_real("idle.jog.eje", axis)
 
     def jog_keep(self):
         """Mantiene vivo el movimiento. Lanza VPlusError si el programa se detuvo por un
         error (fuera de alcance, limite de articulacion...)."""
         self._jog_check()
-        self._set("idle.jog.ttl", jog.TTL)
+        self.set_real("idle.jog.ttl", jog.TTL)
 
     def jog_halt(self):
         """Deja de mover: termina el movimiento corto en curso y se queda quieto."""
-        self._set("idle.jog.eje", 0)
+        self.set_real("idle.jog.eje", 0)
         self._jog_check()
 
     def _jog_check(self):
         task = getattr(self, "_jog_task", None)
         if task is None or self.task_running(task):
             return
-        self._jog_task = None
         error = self.last_error(task)
-        raise VPlusError(f"{error[0]} {error[1]}" if error else f"{jog.PROGRAMA} se detuvo")
+        raise VPlusError(f"{jog.PROGRAMA} se detuvo: {error[0]} {error[1]}" if error
+                         else f"{jog.PROGRAMA} se detuvo")
 
     def jog_close(self):
         """Termina idle.jog (o lo aborta si no termina) y toma el robot otra vez para DO."""
@@ -248,14 +266,20 @@ class AceRobot:
         try:
             if task is not None:
                 if self.task_running(task):
-                    self._set("idle.jog.eje", 0)
-                    self._set("idle.jog.on", 0)
+                    self.set_real("idle.jog.eje", 0)
+                    self.set_real("idle.jog.on", 0)
                     t0 = time.time()
                     while self.task_running(task) and time.time() - t0 < 2.0:
                         time.sleep(0.05)
                 self._jog_clear(task)
         finally:
             self.take_robot(kill_stopped=False)
+            if task is not None:
+                # Si idle.jog termino abortado, la aceleracion del jog sigue en el robot
+                try:
+                    self.do("accel idle.jog.a1, idle.jog.a2")
+                except VPlusError:
+                    pass                      # no llego a guardarla: nunca la cambio
 
     # --- programas en ejecucion ---------------------------------------------
     def execute(self, program, task=0):

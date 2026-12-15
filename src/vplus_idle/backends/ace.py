@@ -305,11 +305,12 @@ class BackendAce:
 
     @staticmethod
     def paso_jog(eje, velocidad):
-        """Tamaño de cada movimiento corto: crece con la velocidad para que dure ~0,1 s.
-        Más chico = para antes al soltar, pero a más velocidad hace falta más largo."""
+        """Tamaño de cada movimiento corto. Con tramos muy cortos el robot no alcanza a
+        acelerar y el jog se siente lento (visto con un Viper: 1° a 25 %); con tramos
+        largos tarda más en parar al soltar (termina el tramo en curso)."""
         if eje in ("dx", "dy", "dz"):
-            return max(1.0, velocidad / 10)        # mm: 25 % → 2,5 mm
-        return max(0.5, velocidad / 25)            # grados: 25 % → 1°
+            return min(30.0, max(6.0, velocidad * 0.6))   # mm: 10 % → 6; 50 % → 30 (tope)
+        return min(8.0, max(2.0, velocidad / 5))          # grados: 10 % → 2; 40 % o más → 8 (tope)
 
     def jog_mover(self, eje, signo, velocidad):
         """Mientras se llame seguido, el robot se mueve en 'eje' ("j1".."j6" o dx, dy,

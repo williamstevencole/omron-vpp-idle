@@ -168,7 +168,7 @@ def _jog(idle, args):
         idle.mostrar_error(f"{b.en_fondo} está corriendo. Detenlo con /parar antes de usar /jog.")
         return
     if real and not idle.confirmar("¿Mover el ROBOT REAL con el teclado?",
-                                   "velocidad 25 o 50 % del monitor; Espacio para, Esc sale"):
+                                   "velocidad: % de la del monitor (/velocidad); Espacio para, Esc sale"):
         return
     if isinstance(b, BackendAce):
         try:

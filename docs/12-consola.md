@@ -97,13 +97,13 @@ Sin terminal interactiva (por ejemplo, con los comandos por una tubería) se mue
 ```
  JOG articular · continuo  ACE REAL 192.168.250.100:0
   J1   111.613  J2   -43.533  J3    18.080  J4  -243.246  J5     0.000  J6     0.000
-  velocidad 25 %   moviendo J2+…
+  velocidad 10 % del monitor (≈1 % real)   moviendo J2+…
   1-6 articulación  ↑/↓ mover  ←/→ otra articulación  +/- velocidad  Espacio parar  M pasos  Tab mundo  Esc salir
 ```
 
 Dos modos de movimiento; `M` cambia:
 
-- **Continuo (por defecto):** mientras mantienes la tecla, el robot se mueve; al soltarla se detiene. `+`/`-` cambian la velocidad: 25, 50 o 100 % de la velocidad del monitor.
+- **Continuo (por defecto):** mientras mantienes la tecla, el robot se mueve; al soltarla se detiene. `+`/`-` cambian la velocidad: 10, 20, 35, 50, 75 o 100 % de la velocidad del monitor.
 - **Pasos:** cada pulsación es un movimiento corto y exacto. En articular, `DRIVE` de 1°, 5° o 15° (mm si la articulación es lineal). En mundo, `MOVES` en línea recta de 1, 10 o 50 mm (1°, 5° o 15° de giro). `+`/`-` cambian el tamaño.
 
 | Tecla | Articular | Mundo |
@@ -123,16 +123,17 @@ Cómo funciona el modo continuo con ACE:
 
 - El comando `JOG` de V+ no sirvió: con el Viper respondía sin error, pero el robot no se movía (`STATE(3)` seguía en 5, control de programa). Por eso el modo continuo usa lo mismo que el modo pasos, que sí funciona.
 - Al entrar al modo continuo, la consola carga en el controlador un programa pequeño, **`idle.jog`** (módulo `idle`), suelta el robot de la tarea 0 y arranca el programa en la **tarea 1**. El programa toma el robot y encadena movimientos cortos (`DRIVE` por articulación, `MOVES` en X Y Z) con camino continuo (CP): cada movimiento se une con el siguiente sin detenerse, y por eso se ve fluido.
-- La consola le indica qué mover escribiendo variables globales con `DO` (`idle.jog.eje`, `idle.jog.paso`, `idle.jog.vel`) y, mientras la tecla sigue apretada, renueva `idle.jog.ttl`. Si deja de hacerlo (se cuelga, se corta la red), el programa hace como mucho 3 movimientos cortos más y **para solo**.
-- Al soltar, el robot termina el movimiento corto en curso y se detiene. Los movimientos cortos crecen con la velocidad: 1° o 2,5 mm a 25 %, 4° o 10 mm a 100 %.
-- La velocidad es un % de la **velocidad del monitor** (`/velocidad`): con el monitor en 10 %, "velocidad 50 %" es un 5 % real.
+- La consola le indica qué mover escribiendo variables globales con `SetR` de la DLL, sin `DO` (`idle.jog.eje`, `idle.jog.paso`, `idle.jog.vel`) y, mientras la tecla sigue apretada, renueva `idle.jog.ttl`. Si deja de hacerlo (se cuelga, se corta la red), el programa hace como mucho 3 movimientos cortos más y **para solo**.
+- Al soltar, el robot termina el movimiento corto en curso y se detiene. Los movimientos cortos crecen con la velocidad, con un tope: de 2° o 6 mm a 10 %, hasta 8° o 30 mm. Con tramos más cortos el robot no alcanzaba a acelerar y el jog se sentía lento.
+- Durante el jog, `idle.jog` baja la aceleración y la deceleración al 30 % (`ACCEL 30, 30`) para que arranque y frene suave: con la de fábrica, a más de 25 % el Viper se esforzaba demasiado. Como `ACCEL` queda en el robot aunque el programa termine, `idle.jog` guarda la original y la restablece al salir; la consola también la restablece al cerrar el jog, por si el programa terminó abortado.
+- La velocidad es un % de la **velocidad del monitor** (`/velocidad`): con el monitor en 10 %, "velocidad 50 %" es un 5 % real. El panel muestra la velocidad real resultante. Para un jog más rápido, sube `/velocidad` (en modo real pide confirmar sobre 30 %).
 - Si el robot llega a un límite (articulación o alcance), el programa se detiene con el error del controlador, el panel lo muestra y la siguiente tecla lo vuelve a arrancar.
 - Al salir de `/jog`, la consola termina `idle.jog` y vuelve a tomar el robot. El programa queda cargado en la memoria del controlador (módulo `idle`); se puede borrar cuando ya no se use.
 - La terminal no avisa cuándo se suelta una tecla: se nota porque dejan de llegar las repeticiones automáticas del teclado. El robot para unos 0,15 s después de soltar, más el movimiento corto en curso.
 
 En el modo pasos, mientras el robot se mueve las teclas se ignoran: dejar una flecha apretada no acumula movimientos. Si un paso no es alcanzable, el error aparece en el panel y el robot no se mueve.
 
-Con el robot real, `/jog` pide confirmar al entrar y no ofrece el nivel más alto: velocidades de 25 y 50 %, pasos de 1° y 5° (articular) o 1 y 10 mm (mundo).
+Con el robot real, `/jog` pide confirmar al entrar y no ofrece el nivel más alto: todas las velocidades del continuo (el tope es `/velocidad`), pasos de 1° y 5° (articular) o 1 y 10 mm (mundo).
 
 Con el jog se enseñan posiciones: mover hasta el punto y guardarlo con `/aqui <nombre>`.
 

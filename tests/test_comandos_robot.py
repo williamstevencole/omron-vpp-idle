@@ -236,7 +236,7 @@ def test_jog_continuo_se_mueve_mientras_la_tecla_sigue_apretada():
     for t in (0.55, 0.6, 0.65):             # repeticiones automáticas
         j.pulsar("dx", 1, ahora=t)
         j.tick(ahora=t + 0.01)
-    assert b.llamadas == [("mover", "dx", 1, 25)] * 6 and j.moviendo
+    assert b.llamadas == [("mover", "dx", 1, 10)] * 6 and j.moviendo
     j.tick(ahora=0.9)                       # no llegó otra repetición: se soltó
     assert b.llamadas[-1] == ("detener",) and not j.moviendo and j.movimientos == 1
 
@@ -249,7 +249,7 @@ def test_jog_continuo_cambia_de_direccion_y_velocidad():
     j.tick(ahora=0.01)
     j.pulsar("dy", -1, ahora=0.02)          # otra flecha: cambia de dirección enseguida
     j.tick(ahora=0.03)
-    assert b.llamadas == [("mover", "dy", 1, 50), ("mover", "dy", -1, 50)]
+    assert b.llamadas == [("mover", "dy", 1, 20), ("mover", "dy", -1, 20)]
 
 
 def test_jog_continuo_espacio_para_y_al_salir_se_termina():
@@ -283,6 +283,29 @@ def test_jog_continuo_no_disponible_pasa_a_pasos():
     assert b.llamadas[-1][0] == "mover"
 
 
+def test_jog_pasar_a_pasos_devuelve_el_robot_antes_del_primer_paso():
+    b = JogFalso()
+    j = panel(b)
+    j.pulsar("dx", 1, ahora=0.0)
+    j.tick(ahora=0.01)                      # continuo: idle.jog tiene el robot
+    j.continuo = False                      # M
+    j.pulsar("dx", 1)                       # un paso: antes hay que terminar idle.jog
+    assert b.llamadas == [("mover", "dx", 1, 10), ("detener",), ("terminar",), ("paso", {"dx": 1})]
+    j.terminar()                            # al salir no lo termina dos veces
+    assert b.llamadas.count(("terminar",)) == 1
+
+
+def test_jog_salir_despues_de_cambiar_de_modo_termina_el_continuo():
+    b = JogFalso()
+    j = panel(b)
+    j.pulsar("dx", 1, ahora=0.0)
+    j.tick(ahora=0.01)
+    j.continuo = False                      # M, sin mover en pasos
+    j.continuo = True                       # M otra vez
+    j.terminar()                            # Esc
+    assert b.llamadas[-1] == ("terminar",)
+
+
 def test_jog_continuo_error_de_potencia_no_cambia_de_modo():
     j = panel(Simulador())                  # sin potencia: ValueError
     j.pulsar("dx", 1, ahora=0.0)
@@ -290,9 +313,9 @@ def test_jog_continuo_error_de_potencia_no_cambia_de_modo():
     assert j.continuo and j.mensaje[0] == "error" and "Potencia" in j.mensaje[1]
 
 
-def test_jog_continuo_real_ofrece_velocidades_bajas():
+def test_jog_continuo_real_ofrece_todas_las_velocidades_del_monitor():
     j = panel(JogFalso(), real=True)
-    assert j.niveles == [25, 50]
+    assert j.niveles == [10, 20, 35, 50, 75, 100]
 
 
 def test_jog_continuo_en_el_simulador_avanza_con_el_tiempo():
@@ -306,12 +329,12 @@ def test_jog_continuo_en_el_simulador_avanza_con_el_tiempo():
 
 def test_jog_continuo_con_ace_usa_el_programa_idle_jog(backend_ace, robot_falso):
     r = robot_falso[0]
-    backend_ace.jog_mover("j2", -1, 50)
-    backend_ace.jog_mover("j2", -1, 50)
+    backend_ace.jog_mover("j2", -1, 20)
+    backend_ace.jog_mover("j2", -1, 20)
     backend_ace.jog_mover("dz", 1, 25)         # otro eje: cambia lo que mueve
     backend_ace.jog_detener()
-    assert r.jogs == [("open",), ("move", 2, -2.0, 50), ("keep",),
-                      ("move", 13, 2.5, 25), ("halt",)]
+    assert r.jogs == [("open",), ("move", 2, -4.0, 20), ("keep",),
+                      ("move", 13, 15.0, 25), ("halt",)]
     assert backend_ace.juntas == (-44.4, 88.8, 92.5, 44.4)
     backend_ace.jog_terminar()                  # termina idle.jog y toma el robot
     assert r.jogs[-1] == ("close",) and r.enviados[-1] == "take_robot sin kill"
@@ -345,11 +368,24 @@ def test_programa_idle_jog_es_valido():
 
 def test_jog_dibuja_articulaciones_y_resalta_la_elegida():
     texto = "".join(t for _, t in panel(Simulador(potencia=True))._dibujar())
-    assert "JOG articular · continuo" in texto and "velocidad 25 %" in texto
+    assert "JOG articular · continuo" in texto and "velocidad 10 %" in texto
     assert "J6" in texto and "1-6 articulación" in texto and "Tab mundo" in texto
     j = panel(Simulador(potencia=True))
     j.elegir_junta(3)
     assert ("class:elegida", "J3") in j._dibujar()
+
+
+def test_jog_tramos_crecen_con_la_velocidad_hasta_un_tope():
+    from vplus_idle.backends.ace import BackendAce
+    assert BackendAce.paso_jog("j1", 10) == 2 and BackendAce.paso_jog("j1", 100) == 8
+    assert BackendAce.paso_jog("dx", 10) == 6 and BackendAce.paso_jog("dz", 100) == 30
+
+
+def test_jog_continuo_muestra_la_velocidad_real(backend_ace):
+    backend_ace.velocidad = 10                # monitor del robot real
+    j = panel(backend_ace)
+    j.cambiar_nivel(1)
+    assert j.nivel == "velocidad 20 % del monitor (≈2 % real)"
 
 
 def test_jog_con_robot_de_4_articulaciones(backend_ace):
