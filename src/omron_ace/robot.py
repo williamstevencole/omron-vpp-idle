@@ -301,7 +301,15 @@ class AceRobot:
         code = int(self.eval(f"error({task})"))
         if code >= 0:
             return None
-        return code, self._net("GetErrorString", self.link.GetErrorString, code)
+        msg = self._net("GetErrorString", self.link.GetErrorString, code)
+        if -1099 <= code <= -1000:
+            # Como en do(): error(t,1) dice que articulaciones; si no, queda "Jt" a secas
+            try:
+                mask = int(self.eval(f"error({task},1)"))
+                msg += " " + ",".join(str(i + 1) for i in range(12) if mask >> i & 1)
+            except Exception:  # noqa: BLE001
+                pass
+        return code, msg.strip()
 
     # --- programas y modulos V+ ---------------------------------------------
     def _net(self, accion, funcion, *args):
