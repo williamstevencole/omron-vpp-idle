@@ -26,7 +26,7 @@ El proyecto tiene tres partes, en capas ([Arquitectura](13-arquitectura.md)):
 | **V+ directo** | Comandos de monitor (`WHERE`, `STATUS`, `LISTL`...) e instrucciones (`MOVE`, `APPRO`...). Las instrucciones se mandan como `DO`, se espera a que terminen y los errores se muestran en rojo con su código. | [Consola](12-consola.md#cómo-se-manda-v-al-controlador) |
 | **Programas** | `/programa` lista los **V+ Modules** del proyecto, abre un programa en un **editor a pantalla completa** y lo guarda en el controlador. Las líneas con error de sintaxis se marcan en rojo. `EXECUTE` corre un programa y espera a que termine. | [Consola](12-consola.md#editor-de-programas) |
 | **Posiciones** | `/puntos` muestra las posiciones guardadas en el controlador y si son alcanzables. `/aqui` guarda la actual, `/punto` define una sin moverse, `/ir` va a una acercándose por arriba y `/subir` se aleja. | [Consola](12-consola.md#comandos-) |
-| **Jog** | `/jog` mueve el robot con las flechas en pasos de 1, 10 o 50 mm, viendo la posición en vivo. | [Consola](12-consola.md#jog) |
+| **Jog** | `/jog` mueve el robot con las flechas viendo la posición en vivo: de forma continua mientras se mantiene la tecla (como el pendant) o en pasos de 1, 10 o 50 mm. | [Consola](12-consola.md#jog) |
 | **Tiempo real** | Lo que imprimen los programas (`TYPE`) aparece en el momento. `/correr` arranca un programa sin bloquear la consola: se puede consultar el robot mientras trabaja. La barra inferior muestra la posición cada 0,5 s. | [Consola](12-consola.md#tiempo-real) |
 | **Seguridad** | `/parar` y `Ctrl+C` detienen el robot. En **modo real**: confirmación al conectar, velocidad inicial de 10 %, confirmación para pasar de 30 %, para `EXECUTE` y para guardar programas, y `Ctrl+C` manda `PANIC`. | [Robot real](04-robot-real.md) |
 | **Cubo** | La mascota muestra el estado: trabajando, listo, error, conectado. Tiene animaciones, LED de conexión y pinza. | [Consola](12-consola.md#cubo) |
@@ -35,7 +35,7 @@ El proyecto tiene tres partes, en capas ([Arquitectura](13-arquitectura.md)):
 
 | Prueba | Resultado |
 |---|---|
-| **Pruebas automáticas** (`pytest`, 159 pruebas) | Todas pasan. Usan un robot falso, así que no necesitan ACE y se pueden correr en cualquier PC. |
+| **Pruebas automáticas** (`pytest`, 167 pruebas) | Todas pasan. Usan un robot falso, así que no necesitan ACE y se pueden correr en cualquier PC. |
 | **Emulador de ACE 4.8** con el robot i4-350L | Probado de punta a punta: conexión, detección del offset, lectura de posición, movimientos, errores de alcance, `EXECUTE`, listar y editar programas y módulos, recuperación del robot, modo real forzado contra el emulador. |
 | **Robot real** | **No probado todavía.** El código usa la misma DLL y el mismo protocolo que ACE. La lista de pasos está en [Robot real](04-robot-real.md). |
 
@@ -67,7 +67,7 @@ Comportamientos del controlador eV+ que no estaban claros en los manuales y se c
 - Sin prueba con hardware real.
 - Lo que se guarda con `/programa` queda en la **memoria del controlador**. Para conservarlo en el proyecto hay que guardar el proyecto en ACE.
 - `/correr` usa la tarea 0: mientras corre un programa no se pueden mandar movimientos desde la consola.
-- El jog es solo cartesiano (no por articulación).
+- El jog es solo cartesiano (no por articulación). El modo continuo copia el protocolo que usa ACE internamente (`JogTo`), pero no se ha probado con el controlador.
 - Un controlador con varios robots: solo se mueve el robot 1.
 - La pinza no se pudo probar en el emulador porque el proyecto no tiene una configurada.
 

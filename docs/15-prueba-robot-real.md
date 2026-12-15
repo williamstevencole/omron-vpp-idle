@@ -4,7 +4,7 @@ Lista paso a paso para probar **todas** las funciones de la consola con un robot
 
 Lleva esta hoja impresa o abierta y llena la columna **Resultado** de cada tabla.
 
-> Nada de esto se ha probado con hardware. Tres funciones tampoco se probaron en el emulador: la tabla de `/puntos` (el formato de `LISTL`), `/correr` y la salida en vivo de `TYPE`. Si fallan, copia el texto exacto que salga en pantalla.
+> Nada de esto se ha probado con hardware. Cuatro funciones tampoco se probaron en el emulador: el jog continuo, la tabla de `/puntos` (el formato de `LISTL`), `/correr` y la salida en vivo de `TYPE`. Si fallan, copia el texto exacto que salga en pantalla.
 
 ## Antes de ir al laboratorio
 
@@ -69,20 +69,27 @@ Si no conecta: `ping <IP>`, revisa el firewall (UDP 1992–1997, TCP 1999) y que
 | 3.2 | `/estado` | Ya no dice "potencia apagada" | |
 | 3.3 | Solo si `/estado` dice que no está calibrado: `CALIBRATE` | El robot se mueve un poco por sí solo. **Avisar antes** | |
 
-## Fase 4. Primer movimiento: jog de 1 mm
+## Fase 4. Primer movimiento: jog
+
+Primero en **modo pasos** (distancias exactas), después en **continuo** (mantener la flecha).
 
 | # | Qué hacer | Qué debe pasar | Resultado |
 |---|---|---|---|
 | 4.1 | `/jog` | Pregunta `¿Mover el ROBOT REAL con el teclado?` → **Sí** | |
-| 4.2 | Revisar el panel | Posición actual, paso `1 mm / 1°`, no ofrece el paso 3 (50 mm) | |
+| 4.2 | `M` | Cambia a **pasos**: `paso 1 mm / 1°`, no ofrece el paso 3 (50 mm) | |
 | 4.3 | `→` una vez | El robot se mueve **1 mm en X+**. El panel dice `X +1 mm` | |
 | 4.4 | `←` una vez | Vuelve | |
 | 4.5 | `↑`, `↓` | ±1 mm en Y | |
 | 4.6 | `PgUp`, `PgDn` | ±1 mm en Z (**primero hacia arriba**) | |
 | 4.7 | `2` y luego `PgUp` | Sube 10 mm | |
 | 4.8 | `.` y `,` | Gira la herramienta 5° y vuelve | |
-| 4.9 | Dejar `→` apretada 1 s | Los movimientos **no se acumulan**: al soltar, el robot para pronto | |
-| 4.10 | `Esc` | Sale. Dice cuántos movimientos hizo y la posición final | |
+| 4.9 | `M` | Cambia a **continuo**: `velocidad 5 %`. *(No probado en el emulador: si sale `Jog continuo no disponible`, anota el mensaje; el panel sigue en pasos)* | |
+| 4.10 | Mantener `→` 1 segundo y soltar | Se mueve **de forma fluida** mientras está apretada y **para al soltar** (en menos de medio segundo) | |
+| 4.11 | Mantener `PgUp` y apretar `Espacio` | Para de inmediato | |
+| 4.12 | `2` y mantener `←` medio segundo | Más rápido (20 %) | |
+| 4.13 | Mantener `→` y desconectar el cable de red *(solo si el encargado lo autoriza)* | El robot **para solo** al dejar de recibir la señal | |
+| 4.14 | `Esc` | Sale. Dice cuántos movimientos hizo y la posición final | |
+| 4.15 | `WHERE` y `DEPARTS 5` | Responden: el robot volvió al control de la consola | |
 
 Si las direcciones no coinciden con lo que esperabas (por ejemplo, `→` mueve hacia la izquierda de quien mira), anótalo: depende de cómo esté montado el robot respecto a la mesa.
 
@@ -94,7 +101,7 @@ Se enseñan dos puntos seguros, **p_a** y **p_b**, a unos 50 mm uno del otro y p
 |---|---|---|---|
 | 5.1 | Con `/jog`, llevar el robot a un lugar libre y alto. `Esc` | | |
 | 5.2 | `/aqui p_a` | `p_a guardada: …` | |
-| 5.3 | `/jog`, paso `2`, cinco veces `→` (50 mm). `Esc` | | |
+| 5.3 | `/jog`, `M` (pasos), `2` (10 mm), cinco veces `→` (50 mm). `Esc` | | |
 | 5.4 | `/aqui p_b` | `p_b guardada` | |
 | 5.5 | `/puntos` | Aparecen p_a y p_b con ✓ | |
 | 5.6 | `/subir 30` | Se aleja 30 mm recto hacia arriba | |

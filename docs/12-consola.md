@@ -68,7 +68,7 @@ Sin terminal interactiva (por ejemplo, con los comandos por una tubería) se mue
 | `/punto <nombre> x y z [yaw pitch roll]` | Define una posición sin mover el robot y avisa si no es alcanzable. |
 | `/ir <nombre> [mm]` | Va a una posición guardada: `APPRO` hasta quedar `mm` encima (50 por defecto) y `MOVES` para bajar recto. No se mueve si no es alcanzable. |
 | `/subir [mm]` | Se aleja recto de la posición actual (`DEPARTS`, 50 mm por defecto). |
-| `/jog` | Mueve el robot con las flechas (ver **Jog** abajo). |
+| `/jog` | Mueve el robot con las flechas, de forma continua o en pasos (ver **Jog** abajo). |
 | `/correr <programa>` (`/fondo`) | Corre un programa **sin bloquear la consola** (ver **Tiempo real** abajo). |
 | `/parar` | `ABORT 0`: termina el `DO` o el programa en curso. También con `Ctrl+C`. |
 | `/panico` | `PANIC`: detiene todos los robots de inmediato, sin apagar la potencia. |
@@ -90,13 +90,17 @@ Sin terminal interactiva (por ejemplo, con los comandos por una tubería) se mue
 
 ## Jog
 
-`/jog` abre un panel debajo del prompt y mueve el robot en línea recta (`MOVES`) con cada tecla:
+`/jog` abre un panel debajo del prompt con la posición en vivo. Tiene dos modos; `M` cambia de uno a otro.
+
+**Continuo (por defecto).** Mientras mantienes una flecha, el robot se mueve sin parar, como con el pendant; al soltarla se detiene. `1`/`2`/`3` eligen la velocidad: 5, 20 o 50 % de la velocidad de jog del controlador.
+
+**Pasos.** Cada pulsación mueve una distancia exacta en línea recta (`MOVES`): `1`/`2`/`3` eligen 1 mm / 1°, 10 mm / 5° o 50 mm / 15°. Sirve para acercarse con precisión a un punto.
 
 ```
- JOG cartesiano  ACE EMU 127.0.0.1:1020
+ JOG cartesiano · continuo  ACE EMU 127.0.0.1:1020
   X   250.000  Y     0.000  Z   150.000  yaw     0.000  pitch   180.000  roll   180.000
-  paso 10 mm / 5°   X +10 mm
-  ←/→ X  ↑/↓ Y  PgUp/PgDn Z  ,/. giro  1/2/3 paso  Esc salir
+  velocidad 20 %   moviendo X+…
+  ←/→ X  ↑/↓ Y  PgUp/PgDn Z  ,/. giro  1/2/3 velocidad  Espacio parar  M pasos  Esc salir
 ```
 
 | Tecla | Acción |
@@ -105,12 +109,25 @@ Sin terminal interactiva (por ejemplo, con los comandos por una tubería) se mue
 | `↑` / `↓` | Y + / Y − |
 | `PgUp` / `PgDn` (o `W` / `S`) | Z + / Z − |
 | `,` / `.` | Girar la herramienta (roll) |
-| `1` / `2` / `3` | Paso de 1 mm / 1°, 10 mm / 5° o 50 mm / 15° |
+| `1` / `2` / `3` | Velocidad (continuo) o tamaño del paso (pasos) |
+| `Espacio` | Parar |
+| `M` | Cambiar entre continuo y pasos |
 | `Esc` / `Q` | Salir |
 
-Mientras el robot se mueve, las teclas de movimiento se ignoran: dejar una flecha apretada no acumula movimientos. Si un paso no es alcanzable, el error aparece en el panel y el robot no se mueve. Con el robot real pide confirmar al entrar y solo ofrece los pasos de 1 y 10 mm.
+Cómo funciona el modo continuo:
+
+- Usa el mismo mecanismo que el pendant virtual de ACE (`JogTo` de la DLL): la consola arranca el jog y lo mantiene vivo mandando una señal cada 50 ms. Si la consola deja de mandarla (se cuelga, se corta la red), **el controlador detiene el robot solo**.
+- La terminal no avisa cuándo se suelta una tecla: se nota porque dejan de llegar las repeticiones automáticas del teclado. El robot para unos 0,15 s después de soltar. Un toque corto lo mueve durante ~0,5 s (lo que tarda el teclado en empezar a repetir): para distancias pequeñas usa el modo pasos.
+- Si el controlador no acepta el jog continuo, el panel lo dice y sigue en modo pasos.
+- Al salir, la consola devuelve el robot al control de programa y lo vuelve a tomar para los demás comandos.
+
+En el modo pasos, mientras el robot se mueve las teclas se ignoran: dejar una flecha apretada no acumula movimientos. Si un paso no es alcanzable, el error aparece en el panel y el robot no se mueve.
+
+Con el robot real, `/jog` pide confirmar al entrar y solo ofrece las velocidades de 5 y 20 % y los pasos de 1 y 10 mm.
 
 Con el jog se enseñan posiciones: mover hasta el punto y guardarlo con `/aqui <nombre>`.
+
+> El modo continuo con ACE sigue el protocolo que usa ACE internamente, pero **no se ha probado** en el emulador ni con un robot. En el simulador funciona.
 
 ## Tiempo real
 
@@ -131,7 +148,7 @@ Con un robot real la consola es más cuidadosa que con el emulador:
 | `/velocidad` más de 30 % | Sin preguntar | Pide confirmar |
 | `Ctrl+C` mientras algo corre | `ABORT 0` (para al terminar el movimiento) | **`PANIC`** (para de inmediato, sin apagar la potencia) |
 | `EXECUTE`, `/correr`, `/programa`, `/cargar` | Sin preguntar | Piden confirmar |
-| `/jog` | Pasos de 1, 10 y 50 mm | Pide confirmar; pasos de 1 y 10 mm |
+| `/jog` | Velocidades 5, 20 y 50 %; pasos de 1, 10 y 50 mm | Pide confirmar; velocidades 5 y 20 %, pasos de 1 y 10 mm |
 
 > Probado con el robot falso de las pruebas; todavía **no con hardware**. Ver [Robot real](04-robot-real.md).
 
@@ -174,6 +191,6 @@ Con el emulador de ACE 4.8 (offset 1020) **(probado)**:
 - Modo real forzado contra el emulador (`/conectar real 127.0.0.1 1020`): confirmación, velocidad de 10 % y confirmación de `/velocidad` sobre 30 %.
 - Salida limpia con `/salir` estando conectado.
 
-Con el robot falso de `tests/` (159 pruebas): todos los comandos `/`, el editor con un teclado simulado, `MOVE` y los errores, la elección de conexión y el modo real (IP inválida, ACE no instalado, programa en la tarea 0, `PANIC`).
+Con el robot falso de `tests/` (167 pruebas): todos los comandos `/`, el editor con un teclado simulado, `MOVE` y los errores, la elección de conexión y el modo real (IP inválida, ACE no instalado, programa en la tarea 0, `PANIC`).
 
 **Falta:** probar el editor en una terminal real (solo se probó con teclado simulado) y todo con un robot real.
