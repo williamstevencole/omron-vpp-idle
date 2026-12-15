@@ -295,3 +295,21 @@ def test_real_execute_pide_confirmar(idle, responde, robot_falso):
 def test_confirmar_sin_terminal_acepta_numero_o_texto(idle, responde):
     responde("1", "sí", "Si", "2", "no", "", "quizas")
     assert [idle.confirmar("¿Seguro?") for _ in range(7)] == [True, True, True, False, False, False, False]
+
+
+def test_eco_de_la_linea_como_en_el_chat():
+    from vplus_idle.consola.app import AMBAR, AZUL_VPLUS, eco_de_linea
+    t = eco_de_linea("MOVE TRANS(250,0,150,0,180,180)")
+    assert t.plain == "❯ MOVE TRANS(250,0,150,0,180,180)"
+    estilos = {t.plain[s.start:s.end]: str(s.style) for s in t.spans}
+    assert estilos["MOVE"] == f"bold {AZUL_VPLUS}" and estilos["250"] == AMBAR
+    assert "p1" not in estilos and eco_de_linea("/ir pick").plain == "❯ /ir pick"
+
+
+def test_resultado_de_un_movimiento_en_el_chat():
+    from vplus_idle.backends import Resultado
+    from vplus_idle.consola.app import AMBAR, IDLE as App
+    r = Resultado("move p1 -> X=   81.099  Y= -268.528\n(enviado como DO move p1)", tipo="movimiento")
+    t = App._resultado_chat(r)
+    assert t.plain == "move p1 -> X=   81.099  Y= -268.528   · con DO"   # sin la línea de ruido
+    assert sum(1 for s in t.spans if str(s.style) == AMBAR) == 2

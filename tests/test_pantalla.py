@@ -40,7 +40,8 @@ def test_linea_v_y_salida(pantalla):
     idle, escribir = pantalla
     escribir("SPEED 30\r")
     texto = idle.pantalla.texto()
-    assert "V+ ❯ SPEED 30" in texto and "Velocidad del monitor: 30%" in texto
+    # como un chat: la línea con ❯ y el resultado debajo con ⎿
+    assert "❯ SPEED 30\n  ⎿ Velocidad del monitor: 30%" in texto
 
 
 def test_programa_de_varias_lineas(pantalla):
@@ -85,3 +86,171 @@ def test_franja_arriba(pantalla):
     assert "Esperando un comando" in franja and "pensando" in franja
     escribir("SPEED 30\r")
     assert p.comando == "SPEED 30"
+
+
+# -- ancho de la salida ------------------------------------------------------------
+@pytest.fixture
+def pantalla_de(request):
+    """Como 'pantalla', pero con una terminal cuyo tamaño se puede cambiar: tam = [filas, columnas]."""
+    import io
+
+    from prompt_toolkit.data_structures import Size
+    from prompt_toolkit.output.vt100 import Vt100_Output
+
+    tam = [40, 200]
+    with create_pipe_input() as entrada:
+        salida = Vt100_Output(io.StringIO(), lambda: Size(*tam), term="xterm-256color")
+        salida.enable_cpr = False
+        idle = IDLE(interactivo=True, input=entrada, output=salida)
+        p = idle.pantalla
+        hilo = threading.Thread(target=idle.correr, daemon=True)
+        hilo.start()
+        t0 = time.time()
+        while not p.app.is_running and time.time() - t0 < 5:
+            time.sleep(0.05)
+        time.sleep(0.2)
+        yield idle, entrada, tam
+        if p._vista:
+            p._vista[0].al_terminar(None)
+        entrada.send_text("\x04")
+        hilo.join(5)
+
+
+def _redibujar(p):
+    p.app.invalidate()
+    time.sleep(0.3)
+
+
+def test_la_salida_usa_todo_el_ancho_y_se_acomoda(pantalla_de):
+    from vplus_idle.consola.pantalla import MARGEN_DER, MARGEN_IZQ, ancho_lateral
+    from rich.text import Text
+
+    idle, _, tam = pantalla_de
+    p = idle.pantalla
+    _redibujar(p)
+    # 200 columnas: panel de 60, separador, y la salida entre los márgenes
+    esperado = 200 - ancho_lateral(200) - 1 - MARGEN_IZQ - MARGEN_DER
+    assert p.ancho_salida() == esperado == idle.consola.width
+    idle.consola.print(Text("palabra " * 40))           # 320 columnas de texto
+    largas = [l for l in p.texto().splitlines() if l.startswith("palabra")]
+    assert len(largas) == 3 and max(map(len, largas)) > esperado - 10
+
+    tam[1] = 120                                         # la terminal se achica
+    _redibujar(p)
+    assert p.ancho_salida() == 120 - ancho_lateral(120) - 1 - MARGEN_IZQ - MARGEN_DER
+    largas = [l for l in p.texto().splitlines() if l.startswith("palabra")]
+    assert len(largas) > 3 and max(map(len, largas)) <= p.ancho_salida()
+
+    tam[1] = 200                                         # y vuelve a crecer
+    _redibujar(p)
+    assert len([l for l in p.texto().splitlines() if l.startswith("palabra")]) == 3
+
+
+def test_lo_de_un_comando_va_con_sangria(pantalla_de):
+    idle, entrada, _ = pantalla_de
+    entrada.send_text("HERE p1\r")
+    time.sleep(0.5)
+    entrada.send_text("/puntos\r")
+    time.sleep(0.6)
+    texto = idle.pantalla.texto()
+    assert "\n\n❯ /puntos\n  ⎿ " in texto
+    # la tabla no se aplasta: cabe entera en el ancho
+    assert "Posiciones guardadas" in texto and "…" not in texto
+
+
+# -- una vista en el área izquierda (jog, editor) -----------------------------------
+class VistaFalsa:
+    """Lo mínimo del contrato de en_area: un texto y la tecla 'q' que la cierra."""
+
+    def __init__(self):
+        from prompt_toolkit.key_binding import KeyBindings
+        from prompt_toolkit.layout import Window
+        from prompt_toolkit.layout.controls import FormattedTextControl
+
+        self.al_terminar = None
+        self.eventos = []
+        self.ventana = Window(FormattedTextControl("VISTA FALSA", focusable=True))
+        self.kb = KeyBindings()
+
+        @self.kb.add("q")
+        def _salir(event):
+            self.al_terminar("hecho")
+
+        @self.kb.add("x")
+        def _tecla(event):
+            self.eventos.append("x")
+
+    def contenedor(self):
+        return self.ventana
+
+    def teclas(self):
+        return self.kb
+
+    def foco(self):
+        return self.ventana
+
+    def banda(self):
+        return {"animo": "trabajando", "titular": "Jog articular", "linea2": "Moviendo J4 en +",
+                "linea3": "Suelta la tecla para parar."}
+
+    def al_abrir(self):
+        self.eventos.append("abrir")
+
+    def al_cerrar(self):
+        self.eventos.append("cerrar")
+
+
+def _pantalla_en_texto(p):
+    pantalla = p.app.renderer._last_screen
+    filas, columnas = p._alto(), p._columnas()
+    return "\n".join("".join(pantalla.data_buffer[y][x].char for x in range(columnas)) for y in range(filas))
+
+
+def test_una_vista_en_el_area_izquierda(pantalla_de):
+    idle, entrada, _ = pantalla_de
+    p = idle.pantalla
+    vista, caja = VistaFalsa(), {}
+    hilo = threading.Thread(target=lambda: caja.setdefault("r", idle.en_area(vista)), daemon=True)
+    hilo.start()
+    time.sleep(0.3)
+    assert vista.eventos == ["abrir"] and callable(vista.al_terminar)
+    _redibujar(p)
+    visto = _pantalla_en_texto(p)
+    assert "VISTA FALSA" in visto
+    assert "Jog articular" in visto and "Moviendo J4 en +" in visto   # la franja, de la vista
+    assert "Articulaciones" in visto or "Robot" in visto              # el panel sigue ahí
+    assert "Tab completa" not in visto                                 # sin prompt ni atajos
+
+    entrada.send_text("x")          # las teclas van a la vista, no al prompt
+    time.sleep(0.2)
+    assert vista.eventos[-1] == "x" and p.entrada.text == ""
+
+    entrada.send_text("q")          # la vista se cierra con su resultado
+    hilo.join(3)
+    assert caja["r"] == "hecho" and vista.eventos[-1] == "cerrar"
+    _redibujar(p)
+    assert "VISTA FALSA" not in _pantalla_en_texto(p) and "Tab completa" in _pantalla_en_texto(p)
+    entrada.send_text("SPEED 20\r")  # el prompt vuelve a tener el foco
+    time.sleep(0.5)
+    assert "❯ SPEED 20" in p.texto()
+
+
+def test_ctrl_c_cierra_una_vista_que_no_lo_atiende(pantalla_de):
+    idle, entrada, _ = pantalla_de
+    vista, caja = VistaFalsa(), {}
+    hilo = threading.Thread(target=lambda: caja.setdefault("r", idle.en_area(vista)), daemon=True)
+    hilo.start()
+    time.sleep(0.3)
+    entrada.send_text("\x03")
+    hilo.join(3)
+    assert not hilo.is_alive() and caja["r"] is None and idle.pantalla._vista is None
+
+
+def test_en_area_sin_pantalla_corre_la_vista():
+    idle = IDLE(interactivo=False)
+
+    class Sola:
+        def correr(self):
+            return 42
+
+    assert idle.en_area(Sola()) == 42

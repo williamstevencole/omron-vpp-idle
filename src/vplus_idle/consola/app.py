@@ -11,6 +11,7 @@ Sin terminal (pruebas, tubería) no hay pantalla completa: se lee con input() y
 se imprime directo.
 """
 
+import re
 import sys
 import time
 from pathlib import Path
@@ -32,6 +33,35 @@ from .selector import Opcion
 
 HISTORIAL = Path.home() / ".vplus_idle_history"
 PINZA = {"OPEN": "abierta", "OPENI": "abierta", "CLOSE": "cerrada", "CLOSEI": "cerrada"}
+
+# Colores del chat de la pantalla (los de la maqueta)
+GRIS = "#6c6f69"
+AZUL_VPLUS = "#8fb8e8"
+VERDE = "#6cc070"
+ROJO = "#ef6a5e"
+AMBAR = "#e8c27a"
+_NUMERO = re.compile(r"(?<![\w.])[-+]?\d+(?:\.\d+)?(?![\w])")
+_ENVIADO_COMO = re.compile(r"^\(enviado como (DO) .*\)$")
+
+
+def con_numeros(texto, estilo="", color_numeros=AMBAR):
+    """Text de rich con los números en ámbar."""
+    t = Text(texto, style=estilo)
+    t.highlight_regex(_NUMERO, color_numeros)
+    return t
+
+
+def eco_de_linea(linea):
+    """La línea escrita como en el chat: "❯ /comando" en negrita, o la instrucción V+
+    en azul y sus argumentos con los números en ámbar."""
+    t = Text("❯ ", style=GRIS)
+    if linea.startswith("/") or linea.startswith("."):
+        t.append(linea, style="bold")
+        return t
+    palabra, _, resto = linea.partition(" ")
+    t.append(palabra.split("(")[0], style=f"bold {AZUL_VPLUS}")
+    t.append_text(con_numeros(palabra[len(palabra.split("(")[0]):] + (" " + resto if resto else "")))
+    return t
 
 
 class IDLE:
@@ -110,6 +140,11 @@ class IDLE:
         with self.consola.status(mensaje):
             return funcion(*args)
 
+    def en_area(self, vista):
+        """Abre una vista (jog, editor) en el área izquierda de la pantalla y espera a
+        que se cierre. Sin pantalla, la vista corre como su propia aplicación."""
+        return self.pantalla.en_area(vista) if self.pantalla else vista.correr()
+
     def primer_plano(self, funcion):
         """Corre algo con su propia aplicación a pantalla completa (editor, jog)."""
         return self.pantalla.en_primer_plano(funcion) if self.pantalla else funcion()
@@ -175,7 +210,25 @@ class IDLE:
             return
         estilo = "green" if resultado.tipo == "movimiento" else "white"
         self.cubo.poner("listo" if resultado.tipo == "movimiento" else "normal")
+        if self.pantalla:
+            self.consola.print(self._resultado_chat(resultado))
+            return
         self.consola.print(Text(resultado.texto, style=estilo))
+
+    @staticmethod
+    def _resultado_chat(resultado):
+        """El resultado para el chat de la pantalla: un movimiento en verde, los números
+        en ámbar y "(enviado como DO ...)" atenuado al final de la línea de antes."""
+        color = VERDE if resultado.tipo == "movimiento" else ""
+        salida = Text()
+        for linea in resultado.texto.splitlines():
+            if _ENVIADO_COMO.match(linea.strip()):
+                salida.append("   · con DO", style=GRIS)
+                continue
+            if salida:
+                salida.append("\n")
+            salida.append_text(con_numeros(linea, color))
+        return salida
 
     @staticmethod
     def _pinza(linea):
@@ -187,6 +240,10 @@ class IDLE:
 
     def mostrar_error(self, msg):
         self.ultimo_error = msg
+        if self.pantalla:   # Cubo ya está en la franja, en error: aquí solo el mensaje
+            self.cubo.poner("error")
+            self.consola.print(Text(msg, style=ROJO))
+            return
         self.consola.print(self.con_cubo(msg, "error", "bold red"))
 
     def uso(self, texto):
@@ -216,7 +273,7 @@ class IDLE:
             respuesta = self.pantalla.preguntar(texto)
             if respuesta is None:
                 raise EOFError
-            self.consola.print(Text.assemble((texto, "dim"), respuesta))
+            self.consola.print(Text.assemble((texto, GRIS), respuesta))
             return respuesta
         return input(texto)
 
@@ -266,8 +323,8 @@ class IDLE:
         linea = linea.strip()
         if not linea:
             return True
-        if self.pantalla:   # la línea queda en la salida, como en una terminal
-            self.consola.print(Text.assemble(("V+ ❯ ", "bold cyan"), linea))
+        if self.pantalla:   # la línea queda en la salida, como en un chat
+            self.pantalla.eco(eco_de_linea(linea))
         if linea.startswith("/"):
             return ejecutar_comando(self, linea)
         try:
