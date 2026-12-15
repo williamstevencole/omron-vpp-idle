@@ -32,7 +32,7 @@ def test_selector(teclas, inicial, esperado):
 
 def test_selector_dibuja_la_opcion_actual():
     s = Selector("¿Cuál?", OPCIONES, 1, output=DummyOutput())
-    texto = "".join(t for _, t in s._dibujar())
+    texto = "".join(t for _, t in s.dibujar())
     assert "¿Cuál?" in texto and " ❯ 2. Dos" in texto and "con descripción" in texto
     assert "Enter elegir" in texto
 

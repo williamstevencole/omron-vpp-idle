@@ -8,6 +8,8 @@ Uso:
 
 También se puede elegir con el número de la opción (1, 2, ...), que elige de una vez.
 No ocupa la pantalla completa: se dibuja debajo del prompt y se borra al terminar.
+La pantalla completa de la consola (pantalla.py) usa dibujar(), subir(), bajar()
+y elegida() para mostrarlo dentro de su propio layout, sin correr esta aplicación.
 """
 
 from dataclasses import dataclass
@@ -43,19 +45,18 @@ class Selector:
         self.pregunta = pregunta
         self.opciones = list(opciones)
         self.indice = max(0, min(inicial, len(self.opciones) - 1))
-        self.app = Application(
-            layout=Layout(HSplit([
-                Window(FormattedTextControl(self._dibujar, show_cursor=False), dont_extend_height=True),
-            ])),
-            key_bindings=self._teclas(),
-            style=ESTILO_SELECTOR,
-            full_screen=False,
-            erase_when_done=True,
-            input=input,
-            output=output,
-        )
+        self._entrada, self._salida = input, output
 
-    def _dibujar(self):
+    def subir(self):
+        self.indice = (self.indice - 1) % len(self.opciones)
+
+    def bajar(self):
+        self.indice = (self.indice + 1) % len(self.opciones)
+
+    def elegida(self):
+        return self.opciones[self.indice].valor
+
+    def dibujar(self):
         partes = [("class:pregunta", f"{self.pregunta}\n")]
         ancho = max(len(o.etiqueta) for o in self.opciones)
         for i, o in enumerate(self.opciones):
@@ -76,17 +77,17 @@ class Selector:
         @kb.add("k")
         @kb.add("s-tab")
         def _arriba(event):
-            self.indice = (self.indice - 1) % len(self.opciones)
+            self.subir()
 
         @kb.add("down")
         @kb.add("j")
         @kb.add("tab")
         def _abajo(event):
-            self.indice = (self.indice + 1) % len(self.opciones)
+            self.bajar()
 
         @kb.add("enter")
         def _elegir(event):
-            event.app.exit(result=self.opciones[self.indice].valor)
+            event.app.exit(result=self.elegida())
 
         @kb.add("escape", eager=True)
         @kb.add("c-c")
@@ -103,4 +104,15 @@ class Selector:
         return kb
 
     def correr(self):
-        return self.app.run()
+        app = Application(
+            layout=Layout(HSplit([
+                Window(FormattedTextControl(self.dibujar, show_cursor=False), dont_extend_height=True),
+            ])),
+            key_bindings=self._teclas(),
+            style=ESTILO_SELECTOR,
+            full_screen=False,
+            erase_when_done=True,
+            input=self._entrada,
+            output=self._salida,
+        )
+        return app.run()
