@@ -241,3 +241,14 @@ def test_atajos_bajan_de_linea_sin_cortarse():
     assert "\n Ctrl+E ir al error" in texto or "\n Tab completar o sangría" in texto
     assert "\n" not in texto_de(vista.atajos())
 
+
+def test_no_sugiere_nada_sin_una_palabra_empezada():
+    # Al apretar Enter la línea nueva copia la sangría: no debe abrirse el menú con todo
+    from prompt_toolkit.completion import CompleteEvent
+    from prompt_toolkit.document import Document
+    from vplus_idle.editor.editor import CompletarPalabra
+    c = CompletarPalabra(["SPEED", "SIGNAL", "MOVE"])
+    evento = CompleteEvent(text_inserted=True)
+    for texto in ("", "    ", "SPEED 30\n    ", "MOVE p1, "):
+        assert list(c.get_completions(Document(texto), evento)) == [], repr(texto)
+    assert [x.text for x in c.get_completions(Document("    sp"), evento)] == ["SPEED"]

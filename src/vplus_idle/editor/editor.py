@@ -19,7 +19,7 @@ El aspecto (colores, margen, recuadros, barras) está en vista.py.
 from dataclasses import dataclass
 
 from prompt_toolkit.application import Application
-from prompt_toolkit.completion import WordCompleter
+from prompt_toolkit.completion import Completer, WordCompleter
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.layout import Layout
 from prompt_toolkit.layout.margins import ScrollbarMargin
@@ -37,6 +37,22 @@ SANGRIA = "    "
 class ResultadoEditor:
     guardado: bool        # se guardó al menos una vez
     lineas: list          # el texto al salir
+
+
+class CompletarPalabra(Completer):
+    """Sugiere instrucciones de V+ solo cuando ya se empezó a escribir una palabra.
+
+    WordCompleter, con la palabra vacía, ofrece todas: al apretar Enter la línea
+    nueva copia la sangría, el texto cambia y el menú se abría solo con la lista
+    entera aunque no se hubiera escrito nada."""
+
+    def __init__(self, palabras):
+        self._palabras = WordCompleter(palabras, ignore_case=True, match_middle=False)
+
+    def get_completions(self, documento, evento):
+        if not documento.get_word_before_cursor().strip():
+            return
+        yield from self._palabras.get_completions(documento, evento)
 
 
 def _separar_errores(errores):
@@ -69,7 +85,7 @@ class Editor:
         self.texto = TextArea(
             text="\n".join(lineas),
             lexer=PygmentsLexer(VPlusLexer),
-            completer=WordCompleter(TODAS, ignore_case=True, match_middle=False),
+            completer=CompletarPalabra(TODAS),
             complete_while_typing=True,
             focus_on_click=True,
             style="class:ed-codigo",
