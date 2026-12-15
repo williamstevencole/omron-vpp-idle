@@ -284,6 +284,8 @@ class Jog:
                     self.soltar()
                     self._detener()
                     self.mensaje = ("error", _primera_linea(e))
+                    if not isinstance(e, ValueError):
+                        self.aviso = f"El jog continuo se detuvo: {_motivo(e)}"
                     if not self._usado and self.continuo_posible and not isinstance(e, ValueError):
                         # El controlador no aceptó el jog continuo: se devuelve el robot
                         # a la tarea 0 y se sigue en pasos

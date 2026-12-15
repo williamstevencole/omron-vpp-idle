@@ -315,8 +315,8 @@ class BackendAce:
         """Mientras se llame seguido, el robot se mueve en 'eje' ("j1".."j6" o dx, dy,
         dz, droll) a 'velocidad' % de la velocidad del monitor. Devuelve la posición."""
         if not getattr(self, "_jog_sesion", False):
+            self._jog_sesion = True                # aunque falle a la mitad, jog_terminar limpia
             self.robot.jog_open()                  # suelta la tarea 0 y arranca idle.jog
-            self._jog_sesion = True
         clave = (eje, signo, velocidad)
         try:
             if getattr(self, "_jog", None) != clave:

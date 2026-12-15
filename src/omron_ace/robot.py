@@ -178,6 +178,10 @@ class AceRobot:
     def jog_open(self, task=jog.TAREA):
         """Carga idle.jog, suelta el robot de la tarea 0 y arranca el programa en 'task'.
         Queda quieto hasta jog_move()."""
+        # Un intento anterior puede haber dejado idle.jog detenido en la tarea: no se
+        # puede recargar un programa que esta en la pila (-366). Se saca primero.
+        self._jog_task = task
+        self._jog_clear(task)
         errores = self.send_program(jog.LINEAS, module=jog.MODULO)
         if errores:
             raise VPlusError(f"{jog.PROGRAMA}: el controlador marco error en las lineas {errores}")
@@ -185,7 +189,26 @@ class AceRobot:
             self.do(f"idle.jog.{name} = {value}")
         self.do("detach")
         self.execute(jog.PROGRAMA, task)
-        self._jog_task = task
+
+    def _jog_clear(self, task):
+        """Aborta y vacia la tarea del jog. Devuelve el error que tenia, o None."""
+        error = None
+        if self.task_running(task):
+            self.command(f"abort {task}")
+            t0 = time.time()
+            while self.task_running(task) and time.time() - t0 < 3.0:
+                time.sleep(0.05)
+        try:
+            error = self.last_error(task)
+        except VPlusError:
+            pass
+        with self._lock:
+            self._check_open()
+            try:
+                self.link.Kill(task)
+            except Exception:  # noqa: BLE001 - la tarea ya estaba vacia
+                pass
+        return error
 
     def jog_move(self, axis, step, speed):
         """Empieza a mover: axis 1-6 (articulacion) u 11/12/13/16 (X/Y/Z/giro); step con
@@ -215,27 +238,19 @@ class AceRobot:
         error = self.last_error(task)
         raise VPlusError(f"{error[0]} {error[1]}" if error else f"{jog.PROGRAMA} se detuvo")
 
-    def jog_close(self, timeout=3.0):
+    def jog_close(self):
         """Termina idle.jog (o lo aborta si no termina) y toma el robot otra vez para DO."""
         task = getattr(self, "_jog_task", None)
         self._jog_task = None
         try:
-            if task is not None and self.task_running(task):
-                self._set("idle.jog.eje", 0)
-                self._set("idle.jog.on", 0)
-                t0 = time.time()
-                while self.task_running(task):
-                    if time.time() - t0 > timeout:
-                        self.command(f"abort {task}")
-                        break
-                    time.sleep(0.05)
             if task is not None:
-                with self._lock:
-                    self._check_open()
-                    try:
-                        self.link.Kill(task)
-                    except Exception:  # noqa: BLE001 - la tarea ya estaba vacia
-                        pass
+                if self.task_running(task):
+                    self._set("idle.jog.eje", 0)
+                    self._set("idle.jog.on", 0)
+                    t0 = time.time()
+                    while self.task_running(task) and time.time() - t0 < 2.0:
+                        time.sleep(0.05)
+                self._jog_clear(task)
         finally:
             self.take_robot(kill_stopped=False)
 
