@@ -57,7 +57,7 @@ Si no conecta: `ping <IP>`, revisa el firewall (UDP 1992–1997, TCP 1999) y que
 | 2.5 | Mirar la barra inferior | Muestra `ACE REAL`, la velocidad y X Y Z | |
 | 2.6 | `/puntos` | Tabla de posiciones guardadas con ✓/✗. *(No probado en el emulador: si sale vacía o rara, corre `LISTL` y copia la salida)* | |
 | 2.7 | `LISTL` | Las mismas posiciones, en texto | |
-| 2.8 | `/alcance <x> <y> <z>` con la posición de `/donde` | `Alcanzable` | |
+| 2.8 | `/alcance <x> <y> <z>` con la posición de `/robot` | `Alcanzable` | |
 | 2.9 | `/alcance 2000 0 100` | `NO alcanzable: …` | |
 | 2.10 | `/programa` | Lista de módulos y programas del robot. **No abras ninguno todavía** | |
 
@@ -115,9 +115,9 @@ Se enseñan dos puntos seguros, **p_a** y **p_b**, a unos 50 mm uno del otro y p
 | 5.3 | `/jog`, `M` (pasos), `2` (10 mm), cinco veces `→` (50 mm). `Esc` | | |
 | 5.4 | `/aqui p_b` | `p_b guardada` | |
 | 5.5 | `/puntos` | Aparecen p_a y p_b con ✓ | |
-| 5.6 | `/subir 30` | Se aleja 30 mm recto hacia arriba | |
+| 5.6 | `DEPARTS 30` | Se aleja 30 mm recto hacia arriba | |
 | 5.7 | `/ir p_a` | Va a 50 mm encima de p_a y **baja recto**. Mirar que la bajada sea vertical | |
-| 5.8 | `/subir` | Sube 50 mm | |
+| 5.8 | `DEPARTS 50` | Sube 50 mm | |
 | 5.9 | `/ir p_b 20` | Igual, con 20 mm de aproximación | |
 | 5.10 | `/punto prueba_lejos 2000 0 100` | `definida, pero NO es alcanzable` | |
 | 5.11 | `/ir prueba_lejos` | `no es alcanzable … No me muevo`. **El robot no se mueve** | |

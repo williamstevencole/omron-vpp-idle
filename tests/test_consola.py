@@ -22,7 +22,7 @@ def salida(idle):
 
 
 def test_comandos_registrados():
-    for nombre in ("/ayuda", "/ace", "/conectar", "/desconectar", "/estado", "/donde",
+    for nombre in ("/ayuda", "/ace", "/conectar", "/desconectar", "/estado",
                    "/alcance", "/velocidad", "/potencia", "/parar", "/panico", "/cargar", "/guardar"):
         assert nombre in COMANDOS
     assert "/conectar real" in AYUDA_COMANDOS and "/salir" in AYUDA_COMANDOS

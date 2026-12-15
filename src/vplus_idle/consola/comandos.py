@@ -276,17 +276,6 @@ def _estado(idle, args):
     idle.consola.print(idle.con_cubo(t, "feliz"))
 
 
-@comando("/donde", "Posición cartesiana y articular")
-def _donde(idle, args):
-    b = idle.backend
-    if not isinstance(b, BackendAce):
-        idle.mostrar(b.ejecutar("WHERE"))
-        return
-    world, joints = b.donde()
-    idle.consola.print(f"cartesiana: {b.fmt_pose(world)}")
-    idle.consola.print("articular:  " + "  ".join(f"J{i + 1}={v:9.3f}" for i, v in enumerate(joints)))
-
-
 @comando("/alcance", "¿Es alcanzable? (sin mover)   /alcance x y z [yaw pitch roll]")
 def _alcance(idle, args):
     b = _requiere_ace(idle)

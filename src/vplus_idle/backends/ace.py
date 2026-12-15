@@ -309,9 +309,6 @@ class BackendAce:
     def guardar_programa(self, lineas, modulo=None) -> list:
         return self.robot.send_program(lineas, module=modulo)
 
-    def donde(self):
-        return self.robot.where(), self.robot.joints()
-
     # -- posiciones (backends.base.ConPosiciones) ----------------------------
     def posiciones(self) -> list:
         return self.robot.locations()

@@ -32,7 +32,7 @@ def salida(idle):
 
 
 def test_comandos_en_la_ayuda():
-    for c in ("/puntos", "/aqui", "/punto", "/ir", "/subir", "/jog", "/correr"):
+    for c in ("/puntos", "/aqui", "/punto", "/ir", "/jog", "/correr"):
         assert c in AYUDA_COMANDOS
 
 
@@ -65,7 +65,7 @@ def test_nombres_validos():
 
 
 # ---------------------------------------------------------------------------
-# /puntos, /aqui, /punto, /ir, /subir
+# /puntos, /aqui, /punto, /ir
 # ---------------------------------------------------------------------------
 def test_puntos_marca_si_son_alcanzables(idle, con_ace):
     ejecutar_comando(idle, "/puntos")
@@ -114,12 +114,6 @@ def test_ir_no_se_mueve_si_no_alcanza(idle, con_ace):
     antes = list(con_ace.enviados)
     ejecutar_comando(idle, "/ir lejos")
     assert "no es alcanzable" in salida(idle) and con_ace.enviados == antes
-
-
-def test_subir(idle, con_ace):
-    ejecutar_comando(idle, "/subir")
-    ejecutar_comando(idle, "/subir 15")
-    assert con_ace.enviados[-2:] == ["do DEPARTS 50", "do DEPARTS 15"]
 
 
 def test_ir_en_el_simulador(idle):

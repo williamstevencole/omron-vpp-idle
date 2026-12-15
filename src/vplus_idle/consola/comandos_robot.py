@@ -140,16 +140,7 @@ def _ir(idle, args):
     for linea in pasos:
         if not _ejecutar(idle, linea):
             return
-    idle.consola.print(f"[dim]En {nombre}. Para alejarte: /subir {mm[0]:g}[/]")
-
-
-@comando("/subir", "Se aleja recto de la posición actual (DEPARTS)   /subir [mm]")
-def _subir(idle, args):
-    mm = _numeros(args[:1]) if args else [APROXIMACION_MM]
-    if not mm:
-        idle.uso("/subir [mm]")
-        return
-    _ejecutar(idle, f"DO DEPARTS {mm[0]:g}")
+    idle.consola.print(f"[dim]En {nombre}. Para alejarte: DEPARTS {mm[0]:g}[/]")
 
 
 # ---------------------------------------------------------------------------

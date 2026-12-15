@@ -60,7 +60,6 @@ Sin terminal interactiva (por ejemplo, con los comandos por una tubería) se mue
 | `/desconectar` (`/sim`) | Cierra la conexión y vuelve al simulador. |
 | `/robot` (o `/info`) | Ficha del robot: modelo y controlador (comando `ID`), estado, velocidad, la posición de cada articulación con su unidad (° o mm) y la del efector. Se muestra sola al conectar. El panel lateral muestra lo mismo, resumido y en vivo. |
 | `/estado` | Estado del robot (`STATE(1)`), velocidad y posición. |
-| `/donde` | Posición cartesiana y articular. |
 | `/alcance x y z [yaw pitch roll]` | Si el punto es alcanzable, **sin mover** el robot (`INRANGE`). |
 | `/velocidad <1-100>` | Velocidad del monitor. |
 | `/potencia on\|off` | Enciende o apaga la alta potencia. |
@@ -68,7 +67,6 @@ Sin terminal interactiva (por ejemplo, con los comandos por una tubería) se mue
 | `/aqui <nombre>` | Guarda la posición actual con ese nombre (`HERE`). |
 | `/punto <nombre> x y z [yaw pitch roll]` | Define una posición sin mover el robot y avisa si no es alcanzable. |
 | `/ir <nombre> [mm]` | Va a una posición guardada: `APPRO` hasta quedar `mm` encima (50 por defecto) y `MOVES` para bajar recto. No se mueve si no es alcanzable. |
-| `/subir [mm]` | Se aleja recto de la posición actual (`DEPARTS`, 50 mm por defecto). |
 | `/jog` | Mueve el robot con las flechas, de forma continua o en pasos (ver **Jog** abajo). |
 | `/correr <programa>` (`/fondo`) | Corre un programa **sin bloquear la consola** (ver **Tiempo real** abajo). |
 | `/parar` | `ABORT 0`: termina el `DO` o el programa en curso. También con `Ctrl+C`. |
@@ -196,7 +194,7 @@ Mientras algo corre, Cubo se anima y la consola sigue respondiendo a `Ctrl+C` (q
 
 Con el emulador de ACE 4.8 (offset 1020) **(probado)**:
 
-- Conexión con `/conectar` (opción 1 y atajos), detección del offset, `/estado`, `WHERE`, `/donde`, `STATUS`, `LISTR`, `LISTL` y `/alcance`.
+- Conexión con `/conectar` (opción 1 y atajos), detección del offset, `/estado`, `WHERE`, `STATUS`, `LISTR`, `LISTL` y `/alcance`.
 - `/programa`: listar los V+ Modules, leer un programa, crear uno nuevo en su módulo, guardar con errores de sintaxis y ver las líneas marcadas, y reemplazar un programa sin que cambie de módulo.
 - `EXECUTE` de un programa y recuperación del robot cuando un programa queda detenido en la tarea 0.
 - Modo real forzado contra el emulador (`/conectar real 127.0.0.1 1020`): confirmación, velocidad de 10 % y confirmación de `/velocidad` sobre 30 %.

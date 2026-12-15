@@ -4,7 +4,7 @@ Pendientes e ideas, ordenados por prioridad. El estado actual está en [Avance d
 
 ## 1. Validar
 
-- **Robot real.** Seguir los pasos de [Robot real](04-robot-real.md): primero solo lectura (`STATUS`, `/estado`, `LISTL`, `/donde`), después `APPRO`/`MOVE`/`DEPART` a una posición guardada al 10 %.
+- **Robot real.** Seguir los pasos de [Robot real](04-robot-real.md): primero solo lectura (`STATUS`, `/estado`, `LISTL`, `/robot`), después `APPRO`/`MOVE`/`DEPART` a una posición guardada al 10 %.
 - **Editor en una terminal real.** Solo se probó con un teclado simulado. Revisar que `Ctrl+S`, `Ctrl+Q` y `Ctrl+Z` lleguen en Windows Terminal y en PowerShell.
 - **`state(1)`.** El emulador devolvió 3 y luego 4; falta confirmar qué significa el 3 para mostrar bien la etiqueta en `/estado`.
 
@@ -24,7 +24,7 @@ Lo que se guarda con `/programa` queda en la memoria del controlador. Opciones:
 
 | Comando | Qué haría |
 |---|---|
-| ~~`/puntos`, `/aqui`, `/punto`, `/ir`, `/subir`, `/jog`~~ | Hechos |
+| ~~`/puntos`, `/aqui`, `/punto`, `/ir`, `/jog`~~ | Hechos |
 | `/jog articular` | Mover articulación por articulación |
 | `/mover x y z`, `/relativo dx dy dz`, `/articular j1..j4` | Moverse sin escribir `TRANS(...)` |
 | `/io`, `/senal n on\|off` | Ver y activar entradas y salidas digitales |

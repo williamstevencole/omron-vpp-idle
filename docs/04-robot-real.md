@@ -69,7 +69,7 @@ Primero solo lectura:
 V+ ❯ ID                  # qué controlador y qué robot es
 V+ ❯ /estado             # potencia, calibración, velocidad, posición
 V+ ❯ STATUS              # qué tareas corren
-V+ ❯ /donde              # ¿coincide con donde está el robot de verdad?
+V+ ❯ /robot              # ¿las articulaciones coinciden con el robot de verdad?
 V+ ❯ /puntos             # las posiciones que el robot ya tiene guardadas, y si son alcanzables
 ```
 
@@ -77,7 +77,7 @@ Si el robot ya tiene posiciones guardadas (`pick`, `place`...), la forma más se
 
 ```
 V+ ❯ /ir pick            # APPRO pick, 50 (queda 50 mm encima) y MOVES pick (baja recto)
-V+ ❯ /subir              # DEPARTS 50: se aleja recto
+V+ ❯ DEPARTS 50          # se aleja recto
 ```
 
 `/ir` revisa con `INRANGE` que la posición sea alcanzable antes de moverse. Para ajustes finos, `/jog` mueve con las flechas en pasos de 1 o 10 mm (con el robot real no se ofrece el de 50 mm).

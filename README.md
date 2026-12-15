@@ -61,7 +61,7 @@ V+ ❯ /estado               # potencia, velocidad y posición
 V+ ❯ /parar                # ABORT 0 (también Ctrl+C mientras algo corre)
 ```
 
-`/ayuda` muestra todos los comandos: `/conectar emulador`, `/conectar real <IP>`, `/desconectar`, `/donde`, `/alcance`, `/velocidad`, `/potencia`, `/panico`, ...
+`/ayuda` muestra todos los comandos: `/conectar emulador`, `/conectar real <IP>`, `/desconectar`, `/alcance`, `/velocidad`, `/potencia`, `/panico`, ...
 
 Con un **robot real** la consola pide confirmación al conectar, arranca al 10 % de velocidad, pide confirmar antes de subirla de 30 %, de `EXECUTE` y de guardar programas, y `Ctrl+C` manda `PANIC`. Ver [docs/04-robot-real.md](docs/04-robot-real.md).
 
