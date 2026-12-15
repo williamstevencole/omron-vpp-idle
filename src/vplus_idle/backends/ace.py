@@ -11,10 +11,11 @@ funciona en una PC sin ACE.
 import threading
 
 from omron_ace.errores import VPlusError
+from omron_ace.identidad import IdRobot, articulaciones, tipo_de_robot
 from omron_ace.programas import nombre_del_programa
 from omron_ace.vplus import ESTADOS_ROBOT, INSTRUCCIONES_PROGRAMA
 
-from .base import Resultado
+from .base import FichaRobot, Resultado
 
 
 def _cargar_ace_robot():
@@ -85,6 +86,8 @@ class BackendAce:
         except Exception as e:  # noqa: BLE001 - sin salida en vivo, lo demás funciona
             self._ultimo_error = str(e)
         self.refrescar()
+        self.id_robot = self._identificar()
+        self.articulaciones = articulaciones(self.id_robot.robot, len(self.juntas))
         self._vigia = threading.Thread(target=self._vigilar, daemon=True)
         self._vigia.start()
 
@@ -96,6 +99,7 @@ class BackendAce:
             "estado": lambda: int(self.robot.eval("state(1)")),
             "velocidad": lambda: self.robot.eval("speed(1)"),  # velocidad del monitor
             "pose": self.robot.where,
+            "juntas": lambda: tuple(self.robot.joints()),
         }
         for atributo, leer in lecturas.items():
             try:
@@ -110,6 +114,7 @@ class BackendAce:
         while not self._parar.wait(self.INTERVALO_POSE):
             try:
                 self.pose = self.robot.where()
+                self.juntas = tuple(self.robot.joints())
                 n += 1
                 if n % 6 == 0:
                     self.estado = int(self.robot.eval("state(1)"))
@@ -117,6 +122,32 @@ class BackendAce:
                     self._fin_de_fondo()
             except Exception as e:  # noqa: BLE001
                 self._ultimo_error = str(e)
+
+    def _identificar(self):
+        """ID del controlador. Si falla, la consola sigue: la ficha muestra '?'."""
+        try:
+            return self.robot.ident()
+        except Exception as e:  # noqa: BLE001
+            self._ultimo_error = str(e)
+            return IdRobot()
+
+    def ficha(self) -> FichaRobot:
+        """Lo que muestra /robot. Usa los valores en caché (refrescar() los actualiza)."""
+        i = self.id_robot
+        return FichaRobot(
+            conexion="ROBOT REAL" if self.real else "Emulador de ACE",
+            direccion=self.nombre,
+            modelo=i.robot or "?",
+            tipo=tipo_de_robot(i.robot, len(self.juntas)),
+            codigo=i.codigo_robot,
+            controlador=" · ".join(x for x in (i.controlador, i.serie_controlador) if x) or "?",
+            version=i.version,
+            estado=ESTADOS_ROBOT.get(self.estado, f"estado {self.estado}") if self.estado is not None else "?",
+            velocidad=self.velocidad,
+            pose=tuple(self.pose or ()),
+            juntas=tuple(self.juntas),
+            articulaciones=self.articulaciones,
+        )
 
     def _salida_programa(self, tarea, texto):
         """Evento de la DLL (otro hilo): un programa imprimió con TYPE."""

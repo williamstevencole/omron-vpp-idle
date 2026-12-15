@@ -7,7 +7,7 @@ Para agregar otro destino, escribir una clase que cumpla backends.base.Backend.
 """
 
 from .ace import BackendAce
-from .base import Backend, ConProgramas, Resultado
+from .base import Backend, ConProgramas, FichaRobot, Resultado
 from .simulador import Simulador
 
-__all__ = ["Backend", "BackendAce", "ConProgramas", "Resultado", "Simulador"]
+__all__ = ["Backend", "BackendAce", "ConProgramas", "FichaRobot", "Resultado", "Simulador"]

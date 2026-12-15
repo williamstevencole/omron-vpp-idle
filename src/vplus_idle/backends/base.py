@@ -3,14 +3,14 @@
 Un backend es cualquier objeto con:
     ejecutar(linea: str) -> Resultado
     estado_corto() -> str          (texto para la barra de estado; no debe ser lento)
-y opcionalmente cerrar().
+y opcionalmente cerrar() y ficha() -> FichaRobot (para /robot).
 
 Los backends que guardan programas (simulador y ACE) cumplen además
 ConProgramas; con eso funcionan /programa y el editor. Con ConPosiciones
 funcionan /puntos, /aqui, /punto, /ir y /jog.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 
@@ -19,6 +19,25 @@ class Resultado:
     texto: str = ""
     ok: bool = True
     tipo: str = "info"  # info | movimiento | error
+
+
+@dataclass
+class FichaRobot:
+    """Qué robot es y dónde están sus articulaciones (lo que muestra /robot)."""
+    conexion: str                  # Simulador | Emulador de ACE | ROBOT REAL
+    direccion: str = ""            # 127.0.0.1:1020
+    modelo: str = "?"              # i4 350L 180mm Robot.
+    tipo: str = ""                 # SCARA | 6 ejes
+    codigo: str = ""               # código de producto del robot
+    controlador: str = "?"
+    version: str = ""              # software eV+
+    estado: str = "?"
+    velocidad: float = None
+    potencia: str = ""             # solo el simulador la sabe sin consultar
+    pose: tuple = ()
+    juntas: tuple = ()
+    articulaciones: list = field(default_factory=list)  # omron_ace.identidad.Articulacion
+    nota: str = ""
 
 
 class Backend(Protocol):

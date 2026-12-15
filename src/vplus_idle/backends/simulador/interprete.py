@@ -10,7 +10,9 @@ import textwrap
 import time
 from dataclasses import dataclass, field
 
-from ..base import Resultado
+from omron_ace.identidad import articulaciones
+
+from ..base import FichaRobot, Resultado
 from .expresiones import evaluar
 
 
@@ -50,6 +52,22 @@ class Simulador:
 
     def estado_corto(self) -> str:
         return f"SIM  pot:{'ON' if self.potencia else 'off'}  vel:{self.velocidad:g}%"
+
+    def ficha(self) -> FichaRobot:
+        return FichaRobot(
+            conexion="Simulador",
+            direccion="local",
+            modelo="Robot simulado",
+            tipo="6 ejes",
+            controlador="intérprete local de V+ IDLE",
+            estado="listo" if self.potencia else "potencia apagada",
+            velocidad=self.velocidad,
+            pose=tuple(self.pose),
+            juntas=tuple(self.juntas),
+            articulaciones=articulaciones("", len(self.juntas)),
+            nota="Sin cinemática: las articulaciones solo cambian con /jog articular, "
+                 "no siguen a los MOVE.",
+        )
 
     # -- entrada principal ---------------------------------------------------
     def ejecutar(self, linea: str) -> Resultado:

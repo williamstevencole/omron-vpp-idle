@@ -58,6 +58,7 @@ Sin terminal interactiva (por ejemplo, con los comandos por una tubería) se mue
 | `/conectar emulador [offset]` | Directo al emulador. Sin offset, lo detecta de `ACEEmulator.exe`. `/conectar 1020` también sirve. |
 | `/conectar real [IP] [offset]` | Directo a un robot real (ver **Modo real** abajo). Sin IP, la pide. |
 | `/desconectar` (`/sim`) | Cierra la conexión y vuelve al simulador. |
+| `/robot` (o `/info`) | Ficha del robot: modelo y controlador (comando `ID`), estado, velocidad, la posición de cada articulación con su unidad (° o mm) y la del efector. Se muestra sola al conectar. El panel lateral muestra lo mismo, resumido y en vivo. |
 | `/estado` | Estado del robot (`STATE(1)`), velocidad y posición. |
 | `/donde` | Posición cartesiana y articular. |
 | `/alcance x y z [yaw pitch roll]` | Si el punto es alcanzable, **sin mover** el robot (`INRANGE`). |

@@ -27,6 +27,7 @@ from omron_ace.vplus import ESTADOS_ROBOT
 
 from ..backends import BackendAce, Simulador
 from ..editor import Editor
+from .ficha import panel_ficha
 from .selector import Opcion
 
 
@@ -189,6 +190,7 @@ def _conectar_emulador(idle, args):
     idle.cambiar_backend(nuevo, "emulador")
     idle.consola.print(idle.con_cubo(f"Conectado a emulador de ACE en {nuevo.nombre}\n{nuevo.estado_corto()}",
                                      "listo", "bold green"))
+    idle.consola.print(panel_ficha(nuevo.ficha()))
 
 
 def _conectar_real(idle, args):
@@ -234,6 +236,7 @@ def _conectar_real(idle, args):
     idle.cambiar_backend(nuevo, "real")
     idle.consola.print(idle.con_cubo(f"Conectado al ROBOT REAL en {nuevo.nombre} (velocidad {VELOCIDAD_REAL}%)\n"
                                      f"{nuevo.estado_corto()}", "listo", "bold green"))
+    idle.consola.print(panel_ficha(nuevo.ficha()))
 
 
 @comando("/desconectar", "Cierra la conexión y vuelve al simulador", "/sim")
@@ -245,6 +248,17 @@ def _desconectar(idle, args):
 # ---------------------------------------------------------------------------
 # Robot
 # ---------------------------------------------------------------------------
+@comando("/robot", "Qué robot es y la posición de sus articulaciones", "/info")
+def _robot(idle, args):
+    b = idle.backend
+    if not hasattr(b, "ficha"):
+        idle.mostrar_error("Este backend no sabe describir su robot.")
+        return
+    if hasattr(b, "refrescar"):
+        idle.con_espera("Leyendo el robot...", b.refrescar)
+    idle.consola.print(panel_ficha(b.ficha()))
+
+
 @comando("/estado", "Estado del robot: potencia, velocidad y posición")
 def _estado(idle, args):
     b = idle.backend

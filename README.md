@@ -56,6 +56,7 @@ V+ ❯ /programa             # lista los V+ Modules del proyecto y sus programas
 V+ ❯ /programa pick        # abre pick en el editor (o lo crea); Ctrl+S lo guarda en el controlador
 V+ ❯ EXECUTE pick          # corre el programa y espera; lo que imprime (TYPE) se ve en vivo
 V+ ❯ /correr pick          # lo corre en segundo plano: la consola queda libre
+V+ ❯ /robot                # qué robot es (modelo, controlador) y sus articulaciones
 V+ ❯ /estado               # potencia, velocidad y posición
 V+ ❯ /parar                # ABORT 0 (también Ctrl+C mientras algo corre)
 ```
