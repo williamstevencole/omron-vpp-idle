@@ -298,22 +298,24 @@ class BackendAce:
 
     def jog_mover(self, eje, signo, velocidad):
         """Mientras se llame seguido, el robot se mueve en 'eje' a 'velocidad' % de la
-        velocidad de jog. La primera llamada (o un cambio de eje) arranca el jog; las
+        velocidad manual. La primera llamada (o un cambio de eje) arranca el jog; las
         siguientes lo mantienen vivo. Devuelve la posición."""
+        if not getattr(self, "_jog_sesion", False):
+            # JOG no funciona con el robot tomado por una tarea (*Robot interlocked*):
+            # se suelta de la tarea 0 y jog_terminar() lo vuelve a tomar.
+            self.robot.do("detach")
+            self._jog_sesion = True
         clave = (eje, signo, velocidad)
-        if getattr(self, "_jog", None) != clave:
-            if getattr(self, "_jog", None) is not None:
-                self.robot.jog_stop()
-            try:
+        try:
+            if getattr(self, "_jog", None) != clave:
+                self._jog = None
                 pose = self.robot.jog_start(self.EJES_JOG[eje], signo * velocidad)
-            except VPlusError:
-                # Puede que el controlador no deje mover con el robot tomado por la
-                # tarea 0 (control de programa): se suelta y se reintenta una vez.
-                self.robot.do("detach")
-                pose = self.robot.jog_start(self.EJES_JOG[eje], signo * velocidad)
-            self._jog = clave
-        else:
-            pose = self.robot.jog_continue()
+                self._jog = clave
+            else:
+                pose = self.robot.jog_continue()
+        except Exception:
+            self._jog = None
+            raise
         if pose:
             self.pose = pose
         return self.pose
@@ -325,8 +327,12 @@ class BackendAce:
         self.robot.jog_stop()
 
     def jog_terminar(self):
-        """Al salir de /jog: para y deja la tarea 0 lista para DO otra vez."""
+        """Al salir de /jog: para, vuelve al modo COMP y toma el robot otra vez para DO."""
+        if not getattr(self, "_jog_sesion", False):
+            return
+        self._jog_sesion = False
         try:
+            self._jog = True        # fuerza jog_stop: vuelve al modo COMP aunque ya estuviera parado
             self.jog_detener()
         finally:
             self.robot.take_robot(kill_stopped=False)

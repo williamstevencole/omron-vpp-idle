@@ -3,7 +3,8 @@
 Dos modos (M cambia de uno a otro):
 
 - continuo: mientras la flecha está apretada el robot se mueve sin parar, como con
-  el pendant; al soltarla se detiene. 1/2/3 eligen la velocidad.
+  el pendant; al soltarla se detiene. 1/2/3 eligen la velocidad (% de la velocidad
+  manual del controlador).
 - pasos: cada pulsación es un movimiento recto corto (1, 10 o 50 mm). Sirve para
   avanzar una distancia exacta.
 
@@ -55,7 +56,7 @@ class Paso:
 
 PASOS = [Paso(1, 1), Paso(10, 5), Paso(50, 15)]
 PASOS_REAL = PASOS[:2]          # con el robot real no se ofrece el paso de 50 mm
-VELOCIDADES = [5, 20, 50]       # % de la velocidad de jog del controlador
+VELOCIDADES = [5, 20, 50]       # % de la velocidad manual del controlador
 VELOCIDADES_REAL = [5, 20]
 
 # tecla -> (eje, signo)
@@ -214,7 +215,12 @@ class Jog:
                     self._detener()
                     self.mensaje = ("error", _primera_linea(e))
                     if not self._usado and self.continuo_posible and not isinstance(e, ValueError):
-                        # El controlador no aceptó el jog continuo: se sigue en pasos
+                        # El controlador no aceptó el jog continuo: se devuelve el robot
+                        # a la tarea 0 y se sigue en pasos
+                        try:
+                            self.backend.jog_terminar()
+                        except Exception:  # noqa: BLE001
+                            pass
                         self.continuo_posible = self.continuo = False
                         self.i_nivel = 0
                         self.mensaje = ("error", f"Jog continuo no disponible ({_primera_linea(e)}). "

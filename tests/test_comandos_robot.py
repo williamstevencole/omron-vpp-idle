@@ -5,6 +5,7 @@ from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 from rich.console import Console
 
+from omron_ace.errores import VPlusError
 from omron_ace.posiciones import es_nombre_valido, leer_listl
 from vplus_idle.backends import Simulador
 from vplus_idle.consola import IDLE
@@ -244,7 +245,7 @@ def test_jog_continuo_no_disponible_pasa_a_pasos():
     assert not j.continuo and not j.continuo_posible
     assert "Sigo en modo pasos" in j.mensaje[1]
     j.pulsar("dx", 1)                       # ahora es un paso de 1 mm
-    assert b.llamadas == [("paso", {"dx": 1})]
+    assert b.llamadas == [("terminar",), ("paso", {"dx": 1})]   # devolvió el robot y siguió en pasos
 
 
 def test_jog_continuo_error_de_potencia_no_cambia_de_modo():
@@ -268,21 +269,35 @@ def test_jog_continuo_en_el_simulador_avanza_con_el_tiempo():
     assert sim.pose[0] == pytest.approx(x + 20 * 2.5 * 0.1, abs=0.5)
 
 
-def test_jog_continuo_con_ace(backend_ace, robot_falso):
+def test_jog_continuo_con_ace_suelta_el_robot_y_lo_vuelve_a_tomar(backend_ace, robot_falso):
     r = robot_falso[0]
     backend_ace.jog_mover("dx", -1, 20)
     backend_ace.jog_mover("dx", -1, 20)
-    backend_ace.jog_mover("dz", 1, 20)
+    backend_ace.jog_mover("dz", 1, 20)        # otro eje: arranca de nuevo
+    backend_ace.jog_detener()
+    assert r.enviados.count("do detach") == 1  # una vez por sesión, antes del primer JOG
+    assert r.jogs == [("start", 1, -20), ("continue",), ("start", 3, 20), ("stop",)]
+    backend_ace.jog_terminar()                 # vuelve a COMP y toma el robot
+    assert r.jogs[-1] == ("stop",) and r.enviados[-1] == "take_robot sin kill"
+
+
+def test_jog_continuo_con_ace_error_del_controlador(backend_ace, robot_falso):
+    r = robot_falso[0]
+    r.jog_error = "JOG: *Robot interlocked*"
+    with pytest.raises(VPlusError, match="interlocked"):
+        backend_ace.jog_mover("dy", 1, 5)
     backend_ace.jog_terminar()
-    assert r.jogs == [("start", 1, -20), ("continue",), ("stop",), ("start", 3, 20), ("stop",)]
     assert r.enviados[-1] == "take_robot sin kill"
 
 
-def test_jog_continuo_con_ace_suelta_el_robot_si_hace_falta(backend_ace, robot_falso):
+def test_jog_panel_devuelve_el_robot_si_el_continuo_falla(backend_ace, robot_falso):
     r = robot_falso[0]
-    r.jog_rechaza = 1
-    backend_ace.jog_mover("dy", 1, 5)
-    assert "do detach" in r.enviados and r.jogs == [("start", 2, 5)]
+    r.jog_error = "JOG: *Robot power off*"
+    j = panel(backend_ace)
+    j.pulsar("dx", 1, ahora=0.0)
+    j.tick(ahora=0.01)
+    assert not j.continuo and "Robot power off" in j.mensaje[1]
+    assert r.enviados[-1] == "take_robot sin kill"
 
 
 def test_jog_dibuja_modo_y_nivel():

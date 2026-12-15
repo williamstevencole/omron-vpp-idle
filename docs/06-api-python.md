@@ -74,9 +74,9 @@ with AceRobot(port_offset=1020) as r:
 | `here(nombre)` | Guarda la posición actual (`DO HERE`). |
 | `set_location(nombre, x, y, z, yaw=0, pitch=180, roll=180)` | Define una posición sin mover el robot (`DO SET nombre = TRANS(...)`). |
 | `location_in_range(nombre) -> list[str]` | Como `in_range()`, para una posición guardada. |
-| `jog_start(eje, velocidad, mode=JOG_WORLD)` | Empieza a mover un eje (modo mundo: 1=X 2=Y 3=Z 4=RX 5=RY 6=RZ) a `velocidad` % de la velocidad de jog; el signo es la dirección. Es el jog del pendant virtual de ACE (`JogTo`). *No probado.* |
-| `jog_continue()` | Mantiene vivo el jog: hay que llamarlo cada pocas decenas de ms. Si se deja de llamar, el controlador detiene el robot. |
-| `jog_stop()` | Detiene el jog y devuelve el robot al control de programa. |
+| `jog_start(eje, velocidad, mode=JOG_WORLD)` | Comando de monitor `JOG`: mueve un eje (modo mundo: 1=X 2=Y 3=Z 4=RX 5=RY 6=RZ) a `velocidad` % de la velocidad manual durante 300 ms; el signo es la dirección. Antes hay que soltar el robot con `do("detach")`. *No probado con el controlador.* |
+| `jog_continue()` | `JOG` modo -1: sigue otros 300 ms. Repetirlo antes de que pasen para un movimiento continuo; si se deja de llamar, el robot se detiene. |
+| `jog_stop()` | Velocidad 0 y modo COMP (`JOG` modo 5). Después, `take_robot()` para volver a usar `DO`. |
 | `execute(programa, task=0)` | Arranca un programa y regresa **sin esperar**. Lanza `VPlusError` si no arranca. |
 | `task_running(task=0) -> bool` | Si la tarea sigue ejecutando. |
 | `last_error(task=0) -> (código, mensaje) \| None` | El último error de la tarea. |

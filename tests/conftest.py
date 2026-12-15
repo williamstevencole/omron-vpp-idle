@@ -121,12 +121,11 @@ class RobotFalso:
         return self.in_range(*self.posiciones[name])
 
     # -- jog continuo ----------------------------------------------------------
-    jog_rechaza = 0     # cuántos jog_start fallan antes de funcionar (robot tomado)
+    jog_error = None    # si no es None, jog_start lo lanza (como *Robot interlocked*)
 
     def jog_start(self, axis, speed):
-        if self.jog_rechaza:
-            self.jog_rechaza -= 1
-            raise VPlusError("Jog: robot under program control")
+        if self.jog_error:
+            raise VPlusError(self.jog_error)
         self.jogs.append(("start", axis, speed))
         return tuple(self.pose)
 

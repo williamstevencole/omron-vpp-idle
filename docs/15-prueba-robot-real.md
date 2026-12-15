@@ -83,7 +83,7 @@ Primero en **modo pasos** (distancias exactas), después en **continuo** (manten
 | 4.6 | `PgUp`, `PgDn` | ±1 mm en Z (**primero hacia arriba**) | |
 | 4.7 | `2` y luego `PgUp` | Sube 10 mm | |
 | 4.8 | `.` y `,` | Gira la herramienta 5° y vuelve | |
-| 4.9 | `M` | Cambia a **continuo**: `velocidad 5 %`. *(No probado en el emulador: si sale `Jog continuo no disponible`, anota el mensaje; el panel sigue en pasos)* | |
+| 4.9 | `M` | Cambia a **continuo**: `velocidad 5 %`. *(No probado en el emulador: si sale `Jog continuo no disponible (…)`, anota el mensaje completo; el panel sigue en pasos)* | |
 | 4.10 | Mantener `→` 1 segundo y soltar | Se mueve **de forma fluida** mientras está apretada y **para al soltar** (en menos de medio segundo) | |
 | 4.11 | Mantener `PgUp` y apretar `Espacio` | Para de inmediato | |
 | 4.12 | `2` y mantener `←` medio segundo | Más rápido (20 %) | |
@@ -92,6 +92,21 @@ Primero en **modo pasos** (distancias exactas), después en **continuo** (manten
 | 4.15 | `WHERE` y `DEPARTS 5` | Responden: el robot volvió al control de la consola | |
 
 Si las direcciones no coinciden con lo que esperabas (por ejemplo, `→` mueve hacia la izquierda de quien mira), anótalo: depende de cómo esté montado el robot respecto a la mesa.
+
+### Si el jog continuo no mueve el robot
+
+Prueba el comando `JOG` a mano, fuera de `/jog`, para ver el error exacto. Cada `JOG` mueve el robot **0,3 s**, así que el movimiento es corto:
+
+```
+V+ ❯ DO DETACH                # suelta el robot de la consola (JOG lo exige)
+V+ ❯ JOG 1, 3, 1, 10          # robot 1, modo mundo, eje X, 10 %: se mueve 0,3 s en X+
+V+ ❯ JOG 1, 3, 1, -10         # lo mismo en X−
+V+ ❯ LISTR STATE(3)           # 3 = control en coordenadas mundo (jog activo)
+V+ ❯ JOG 1, 5, 0, 0           # vuelve al modo COMP: SIEMPRE antes de seguir
+V+ ❯ DO ATTACH                # la consola vuelve a tomar el robot
+```
+
+Anota la respuesta de cada línea. Si `JOG` responde con un error entre asteriscos (`*Robot interlocked*`, `*Robot power off*`, `*COMP mode disabled*`...), ese es el motivo.
 
 ## Fase 5. Posiciones guardadas
 

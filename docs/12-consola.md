@@ -92,7 +92,7 @@ Sin terminal interactiva (por ejemplo, con los comandos por una tubería) se mue
 
 `/jog` abre un panel debajo del prompt con la posición en vivo. Tiene dos modos; `M` cambia de uno a otro.
 
-**Continuo (por defecto).** Mientras mantienes una flecha, el robot se mueve sin parar, como con el pendant; al soltarla se detiene. `1`/`2`/`3` eligen la velocidad: 5, 20 o 50 % de la velocidad de jog del controlador.
+**Continuo (por defecto).** Mientras mantienes una flecha, el robot se mueve sin parar, como con el pendant; al soltarla se detiene. `1`/`2`/`3` eligen la velocidad: 5, 20 o 50 % de la velocidad manual del controlador.
 
 **Pasos.** Cada pulsación mueve una distancia exacta en línea recta (`MOVES`): `1`/`2`/`3` eligen 1 mm / 1°, 10 mm / 5° o 50 mm / 15°. Sirve para acercarse con precisión a un punto.
 
@@ -116,9 +116,10 @@ Sin terminal interactiva (por ejemplo, con los comandos por una tubería) se mue
 
 Cómo funciona el modo continuo:
 
-- Usa el mismo mecanismo que el pendant virtual de ACE (`JogTo` de la DLL): la consola arranca el jog y lo mantiene vivo mandando una señal cada 50 ms. Si la consola deja de mandarla (se cuelga, se corta la red), **el controlador detiene el robot solo**.
+- Usa el comando de monitor `JOG` de V+. Cada `JOG` mueve el robot hasta 300 ms; la consola lo repite cada 50 ms (`JOG` modo -1) mientras la tecla sigue apretada. Si la consola deja de mandarlo (se cuelga, se corta la red), **el robot se detiene solo** en 300 ms.
+- `JOG` no funciona con el robot tomado por una tarea (`*Robot interlocked*`). Por eso, al empezar, la consola suelta el robot de la tarea 0 (`DETACH`) y al salir vuelve al modo COMP (`JOG` modo 5) y lo toma otra vez (`ATTACH`). Si se omitiera el modo COMP, el siguiente `ATTACH` fallaría con `*COMP mode disabled*`.
 - La terminal no avisa cuándo se suelta una tecla: se nota porque dejan de llegar las repeticiones automáticas del teclado. El robot para unos 0,15 s después de soltar. Un toque corto lo mueve durante ~0,5 s (lo que tarda el teclado en empezar a repetir): para distancias pequeñas usa el modo pasos.
-- Si el controlador no acepta el jog continuo, el panel lo dice y sigue en modo pasos.
+- Si el controlador rechaza el `JOG` (por ejemplo, `*Robot power off*`), el panel muestra el error, devuelve el robot a la consola y sigue en modo pasos.
 - Al salir, la consola devuelve el robot al control de programa y lo vuelve a tomar para los demás comandos.
 
 En el modo pasos, mientras el robot se mueve las teclas se ignoran: dejar una flecha apretada no acumula movimientos. Si un paso no es alcanzable, el error aparece en el panel y el robot no se mueve.
@@ -127,7 +128,7 @@ Con el robot real, `/jog` pide confirmar al entrar y solo ofrece las velocidades
 
 Con el jog se enseñan posiciones: mover hasta el punto y guardarlo con `/aqui <nombre>`.
 
-> El modo continuo con ACE sigue el protocolo que usa ACE internamente, pero **no se ha probado** en el emulador ni con un robot. En el simulador funciona.
+> El modo continuo con ACE sigue el manual de eV+ (`JOG`), pero **no se ha probado** en el emulador ni con un robot. En el simulador funciona. Para probar `JOG` a mano, ver [Robot real](15-prueba-robot-real.md#si-el-jog-continuo-no-mueve-el-robot).
 
 ## Tiempo real
 
