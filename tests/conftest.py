@@ -33,6 +33,7 @@ class RobotFalso:
                            "lejos": [900.0, 0.0, 150.0, 0.0, 180.0, 0.0]}
         self.corriendo = False
         self.salida = None
+        self.jogs = []
 
     def command(self, texto):
         self.enviados.append(texto)
@@ -118,6 +119,23 @@ class RobotFalso:
 
     def location_in_range(self, name):
         return self.in_range(*self.posiciones[name])
+
+    # -- jog continuo ----------------------------------------------------------
+    jog_rechaza = 0     # cuántos jog_start fallan antes de funcionar (robot tomado)
+
+    def jog_start(self, axis, speed):
+        if self.jog_rechaza:
+            self.jog_rechaza -= 1
+            raise VPlusError("Jog: robot under program control")
+        self.jogs.append(("start", axis, speed))
+        return tuple(self.pose)
+
+    def jog_continue(self):
+        self.jogs.append(("continue",))
+        return tuple(self.pose)
+
+    def jog_stop(self):
+        self.jogs.append(("stop",))
 
     # -- programas en ejecución -------------------------------------------------
     def on_output(self, callback):

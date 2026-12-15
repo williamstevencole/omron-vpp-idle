@@ -154,7 +154,7 @@ def _subir(idle, args):
 # ---------------------------------------------------------------------------
 # Jog
 # ---------------------------------------------------------------------------
-@comando("/jog", "Mueve el robot con las flechas, en pasos de 1, 10 o 50 mm")
+@comando("/jog", "Mueve el robot con las flechas: continuo (mantener) o en pasos (M)")
 def _jog(idle, args):
     b = _con_posiciones(idle)
     if not b:
@@ -167,7 +167,7 @@ def _jog(idle, args):
         idle.mostrar_error(f"{b.en_fondo} está corriendo. Detenlo con /parar antes de usar /jog.")
         return
     if real and not idle.confirmar("¿Mover el ROBOT REAL con el teclado?",
-                                   "pasos de 1 o 10 mm; Esc sale"):
+                                   "velocidad de jog 5 o 20 %; Espacio para, Esc sale"):
         return
     if isinstance(b, BackendAce):
         try:

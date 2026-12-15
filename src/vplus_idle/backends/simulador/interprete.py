@@ -236,6 +236,29 @@ class Simulador:
             self.pose[i] += d
         return tuple(self.pose)
 
+    # -- jog continuo (backends.base.ConJogContinuo) ------------------------
+    JOG_MM_S = 2.5       # mm/s por cada 1 % de velocidad de jog (100 % = 250 mm/s)
+    JOG_GRADOS_S = 1.0   # °/s por cada 1 %
+
+    def jog_mover(self, eje, signo, velocidad):
+        if not self.potencia:
+            raise ValueError("Potencia deshabilitada. Usa ENABLE POWER primero.")
+        ahora = time.monotonic()
+        clave = (eje, signo, velocidad)
+        if getattr(self, "_jog", None) == clave:
+            dt = min(ahora - self._jog_t, 0.25)
+            indice = {"dx": 0, "dy": 1, "dz": 2, "droll": 5}[eje]
+            rapidez = self.JOG_GRADOS_S if eje == "droll" else self.JOG_MM_S
+            self.pose[indice] += signo * velocidad * rapidez * dt
+        self._jog, self._jog_t = clave, ahora
+        return tuple(self.pose)
+
+    def jog_detener(self):
+        self._jog = None
+
+    def jog_terminar(self):
+        self._jog = None
+
     # -- programas (backends.base.ConProgramas) ------------------------------
     MODULO = "simulador"  # el simulador no tiene módulos: todos los programas van en uno
 

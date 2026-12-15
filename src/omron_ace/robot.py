@@ -165,6 +165,43 @@ class AceRobot:
         """Como in_range(), para una variable de ubicacion: lista de motivos; vacia = alcanzable."""
         return motivos_inrange(int(self.eval(f"inrange({name})")))
 
+    # --- jog continuo (como el pendant virtual de ACE) -----------------------
+    # Protocolo tomado de Ace.Core (JogManager): se arranca con JogTo(modo, velocidad,
+    # eje), se mantiene vivo repitiendo JogTo(JOG_CONTINUE) y se termina con velocidad 0
+    # y JOG_COMP (devuelve el robot al control de programa). Si la PC deja de mandar
+    # JOG_CONTINUE, el controlador detiene el robot por su cuenta.
+    JOG_CONTINUE, JOG_JOINT, JOG_WORLD, JOG_TOOL, JOG_COMP = -1, 2, 3, 4, 5
+
+    def _jog_to(self, mode, speed, axis):
+        with self._lock:
+            self._check_open()
+            try:
+                r = self.link.JogTo(int(mode), int(speed), None, None, int(self.robot), int(axis), -1, "", "")
+            except Exception as e:  # noqa: BLE001 - VPException de .NET
+                raise VPlusError(f"Jog: {str(e).strip().splitlines()[0]}") from e
+        for valor in (r if isinstance(r, tuple) else (r,)):
+            if valor is not None and "Transform" in type(valor).__name__:
+                return tuple(float(v) for v in valor.ToString().split())
+        return None
+
+    def jog_start(self, axis, speed, mode=JOG_WORLD):
+        """Empieza a mover un eje a 'speed' % de la velocidad de jog; el signo es la
+        direccion. Ejes en modo mundo: 1=X 2=Y 3=Z 4=RX 5=RY 6=RZ. Devuelve la posicion."""
+        self._jog_axis, self._jog_mode = axis, mode
+        return self._jog_to(mode, speed, axis)
+
+    def jog_continue(self):
+        """Mantiene vivo el jog; hay que llamarlo cada pocas decenas de ms."""
+        return self._jog_to(self.JOG_CONTINUE, 0, 0)
+
+    def jog_stop(self):
+        """Detiene el jog y devuelve el robot al control de programa."""
+        axis, mode = getattr(self, "_jog_axis", 1), getattr(self, "_jog_mode", self.JOG_WORLD)
+        try:
+            self._jog_to(mode, 0, axis)
+        finally:
+            self._jog_to(self.JOG_COMP, 0, axis)
+
     # --- programas en ejecucion ---------------------------------------------
     def execute(self, program, task=0):
         """Arranca un programa (EXECUTE) y regresa sin esperar. Lanza VPlusError si no arranca."""

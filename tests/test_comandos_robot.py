@@ -141,44 +141,154 @@ def jog(backend, teclas, real=False):
         return j.correr(), j
 
 
-def test_jog_mueve_en_pasos():
+# -- modo pasos (M) ----------------------------------------------------------
+def test_jog_pasos_mueve_distancias_exactas():
     sim = Simulador(potencia=True)
     x, y, z = sim.pose[:3]
-    n, j = jog(sim, DERECHA + "2" + ARRIBA + ARRIBA + "3" + "s" + "q")
+    n, j = jog(sim, "m" + DERECHA + "2" + ARRIBA + ARRIBA + "3" + "s" + "q")
     assert n == 4
     assert sim.pose[:3] == [x + 1, y + 20, z - 50]
     assert j.mensaje == ("ok", "Z -50 mm")
 
 
-def test_jog_giro_en_grados():
+def test_jog_pasos_giro_en_grados():
     sim = Simulador(potencia=True)
     roll = sim.pose[5]
-    jog(sim, "2..,q")
+    jog(sim, "m2..,q")
     assert sim.pose[5] == roll + 5
 
 
-def test_jog_muestra_el_error_sin_salir():
+def test_jog_pasos_muestra_el_error_sin_salir():
     sim = Simulador()                       # sin potencia
-    n, j = jog(sim, DERECHA + "q")
+    n, j = jog(sim, "m" + DERECHA + "q")
     assert n == 0 and j.mensaje[0] == "error" and "Potencia" in j.mensaje[1]
 
 
-def test_jog_real_no_ofrece_50_mm():
+def test_jog_pasos_real_no_ofrece_50_mm():
     sim = Simulador(potencia=True)
     x = sim.pose[0]
-    jog(sim, "3" + DERECHA + "q", real=True)   # "3" no existe: sigue en 1 mm
+    jog(sim, "m3" + DERECHA + "q", real=True)   # "3" no existe: sigue en 1 mm
     assert sim.pose[0] == x + 1
 
 
-def test_jog_con_ace_mueve_recto(backend_ace, robot_falso):
-    jog(backend_ace, "2" + IZQUIERDA + "q")
-    assert robot_falso[0].enviados[-1].startswith("do moves trans(")
+# -- modo continuo (por defecto) ---------------------------------------------
+class JogFalso:
+    """Registra las llamadas del jog continuo, como las haría el controlador."""
+
+    def __init__(self, falla=None):
+        self.llamadas, self.falla, self.pose = [], falla, (0.0,) * 6
+
+    def jog_mover(self, eje, signo, velocidad):
+        if self.falla:
+            raise self.falla
+        self.llamadas.append(("mover", eje, signo, velocidad))
+        return self.pose
+
+    def jog_detener(self):
+        self.llamadas.append(("detener",))
+
+    def jog_terminar(self):
+        self.llamadas.append(("terminar",))
+
+    def mover_relativo(self, **delta):
+        self.llamadas.append(("paso", delta))
+        return self.pose
 
 
-def test_jog_dibuja_posicion_y_paso():
+def panel(backend, real=False):
+    return Jog(backend, real=real, en_hilo=False, output=DummyOutput())
+
+
+def test_jog_continuo_se_mueve_mientras_la_tecla_sigue_apretada():
+    b = JogFalso()
+    j = panel(b)
+    j.pulsar("dx", 1, ahora=0.0)
+    for t in (0.05, 0.3, 0.5):              # antes de la primera repetición del teclado
+        j.tick(ahora=t)
+    for t in (0.55, 0.6, 0.65):             # repeticiones automáticas
+        j.pulsar("dx", 1, ahora=t)
+        j.tick(ahora=t + 0.01)
+    assert b.llamadas == [("mover", "dx", 1, 5)] * 6 and j.moviendo
+    j.tick(ahora=0.9)                       # no llegó otra repetición: se soltó
+    assert b.llamadas[-1] == ("detener",) and not j.moviendo and j.movimientos == 1
+
+
+def test_jog_continuo_cambia_de_direccion_y_velocidad():
+    b = JogFalso()
+    j = panel(b)
+    j.i_nivel = 1
+    j.pulsar("dy", 1, ahora=0.0)
+    j.tick(ahora=0.01)
+    j.pulsar("dy", -1, ahora=0.02)          # otra flecha: cambia de dirección enseguida
+    j.tick(ahora=0.03)
+    assert b.llamadas == [("mover", "dy", 1, 20), ("mover", "dy", -1, 20)]
+
+
+def test_jog_continuo_espacio_para_y_al_salir_se_termina():
+    b = JogFalso()
+    j = panel(b)
+    j.pulsar("dz", 1, ahora=0.0)
+    j.tick(ahora=0.01)
+    j.soltar()                              # Espacio
+    j.tick(ahora=0.02)
+    assert b.llamadas[-1] == ("detener",)
+    j.terminar()
+    assert b.llamadas[-1] == ("terminar",)
+
+
+def test_jog_continuo_no_disponible_pasa_a_pasos():
+    b = JogFalso(falla=RuntimeError("Jog: not supported"))
+    j = panel(b)
+    j.pulsar("dx", 1, ahora=0.0)
+    j.tick(ahora=0.01)
+    assert not j.continuo and not j.continuo_posible
+    assert "Sigo en modo pasos" in j.mensaje[1]
+    j.pulsar("dx", 1)                       # ahora es un paso de 1 mm
+    assert b.llamadas == [("paso", {"dx": 1})]
+
+
+def test_jog_continuo_error_de_potencia_no_cambia_de_modo():
+    j = panel(Simulador())                  # sin potencia: ValueError
+    j.pulsar("dx", 1, ahora=0.0)
+    j.tick(ahora=0.01)
+    assert j.continuo and j.mensaje[0] == "error" and "Potencia" in j.mensaje[1]
+
+
+def test_jog_continuo_real_ofrece_velocidades_bajas():
+    j = panel(JogFalso(), real=True)
+    assert j.niveles == [5, 20]
+
+
+def test_jog_continuo_en_el_simulador_avanza_con_el_tiempo():
     sim = Simulador(potencia=True)
-    texto = "".join(t for _, t in Jog(sim, titulo="SIM", output=DummyOutput())._dibujar())
-    assert "JOG cartesiano" in texto and "1 mm / 1°" in texto and "PgUp/PgDn" in texto
+    x = sim.pose[0]
+    sim.jog_mover("dx", 1, 20)
+    sim._jog_t -= 0.1                       # pasaron 0,1 s
+    sim.jog_mover("dx", 1, 20)
+    assert sim.pose[0] == pytest.approx(x + 20 * 2.5 * 0.1, abs=0.5)
+
+
+def test_jog_continuo_con_ace(backend_ace, robot_falso):
+    r = robot_falso[0]
+    backend_ace.jog_mover("dx", -1, 20)
+    backend_ace.jog_mover("dx", -1, 20)
+    backend_ace.jog_mover("dz", 1, 20)
+    backend_ace.jog_terminar()
+    assert r.jogs == [("start", 1, -20), ("continue",), ("stop",), ("start", 3, 20), ("stop",)]
+    assert r.enviados[-1] == "take_robot sin kill"
+
+
+def test_jog_continuo_con_ace_suelta_el_robot_si_hace_falta(backend_ace, robot_falso):
+    r = robot_falso[0]
+    r.jog_rechaza = 1
+    backend_ace.jog_mover("dy", 1, 5)
+    assert "do detach" in r.enviados and r.jogs == [("start", 2, 5)]
+
+
+def test_jog_dibuja_modo_y_nivel():
+    texto = "".join(t for _, t in panel(Simulador(potencia=True))._dibujar())
+    assert "JOG cartesiano · continuo" in texto and "velocidad 5 %" in texto
+    assert "Espacio parar" in texto and "M pasos" in texto
 
 
 # ---------------------------------------------------------------------------

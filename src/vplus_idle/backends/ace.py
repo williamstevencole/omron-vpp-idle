@@ -293,6 +293,45 @@ class BackendAce:
     def definir_posicion(self, nombre, valores):
         self.robot.set_location(nombre, *valores)
 
+    # -- jog continuo (backends.base.ConJogContinuo) ------------------------
+    EJES_JOG = {"dx": 1, "dy": 2, "dz": 3, "droll": 6}
+
+    def jog_mover(self, eje, signo, velocidad):
+        """Mientras se llame seguido, el robot se mueve en 'eje' a 'velocidad' % de la
+        velocidad de jog. La primera llamada (o un cambio de eje) arranca el jog; las
+        siguientes lo mantienen vivo. Devuelve la posición."""
+        clave = (eje, signo, velocidad)
+        if getattr(self, "_jog", None) != clave:
+            if getattr(self, "_jog", None) is not None:
+                self.robot.jog_stop()
+            try:
+                pose = self.robot.jog_start(self.EJES_JOG[eje], signo * velocidad)
+            except VPlusError:
+                # Puede que el controlador no deje mover con el robot tomado por la
+                # tarea 0 (control de programa): se suelta y se reintenta una vez.
+                self.robot.do("detach")
+                pose = self.robot.jog_start(self.EJES_JOG[eje], signo * velocidad)
+            self._jog = clave
+        else:
+            pose = self.robot.jog_continue()
+        if pose:
+            self.pose = pose
+        return self.pose
+
+    def jog_detener(self):
+        if getattr(self, "_jog", None) is None:
+            return
+        self._jog = None
+        self.robot.jog_stop()
+
+    def jog_terminar(self):
+        """Al salir de /jog: para y deja la tarea 0 lista para DO otra vez."""
+        try:
+            self.jog_detener()
+        finally:
+            self.robot.take_robot(kill_stopped=False)
+            self.pose = self.robot.where()
+
     def mover_relativo(self, dx=0.0, dy=0.0, dz=0.0, droll=0.0):
         """Jog: línea recta (MOVES) desde la posición actual. Devuelve la nueva posición."""
         x, y, z, yaw, pitch, roll = self.robot.where()

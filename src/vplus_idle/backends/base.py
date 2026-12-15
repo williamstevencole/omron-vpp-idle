@@ -53,3 +53,16 @@ class ConPosiciones(Protocol):
 
     def mover_relativo(self, dx=0.0, dy=0.0, dz=0.0, droll=0.0) -> tuple:
         """Jog: mueve en línea recta desde la posición actual y devuelve la nueva."""
+
+
+class ConJogContinuo(Protocol):
+    def jog_mover(self, eje, signo, velocidad) -> tuple:
+        """Mueve (o sigue moviendo) 'eje' (dx, dy, dz, droll) en la dirección 'signo' a
+        'velocidad' % de la velocidad de jog. Hay que llamarlo seguido mientras la tecla
+        está apretada. Devuelve la posición."""
+
+    def jog_detener(self) -> None:
+        """Detiene el movimiento (se soltó la tecla)."""
+
+    def jog_terminar(self) -> None:
+        """Se cerró /jog: deja el robot listo para los demás comandos."""
