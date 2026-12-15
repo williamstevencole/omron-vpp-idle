@@ -1,13 +1,19 @@
-"""Editor de programas a pantalla completa, al estilo de nano: sin modos.
+"""Editor de programas al estilo de nano: sin modos.
 
-Uso:
-    resultado = Editor("pick", lineas, guardar=funcion, destino="ACE · módulo pick").correr()
+Uso con la pantalla de la consola (se abre en el área de la izquierda, bajo la franja):
+    resultado = idle.en_area(Editor("pick", lineas, guardar=funcion, destino="ACE · módulo pick"))
+
+Uso solo (su propia aplicación a pantalla completa; así lo abre en_area sin pantalla):
+    resultado = Editor("pick", lineas, guardar=funcion).correr()
+
+Como vista del área, el Editor da contenedor(), teclas(), foco(), estilo() y banda()
+(lo que dice la franja de arriba), y al salir llama a al_terminar(resultado).
 
 guardar(lineas) -> las líneas con error (vacío si todo bien). Cada una puede ser un
 número de línea (desde 1) o un par (número, motivo) si se sabe por qué falló.
 Si guardar lanza una excepción, su mensaje se muestra y el texto no se pierde.
 El editor no sabe nada de ACE: quien lo abre decide qué significa guardar.
-El aspecto (colores, margen, barras) está en vista.py.
+El aspecto (colores, margen, recuadros, barras) está en vista.py.
 """
 
 from dataclasses import dataclass
@@ -15,10 +21,8 @@ from dataclasses import dataclass
 from prompt_toolkit.application import Application
 from prompt_toolkit.completion import WordCompleter
 from prompt_toolkit.key_binding import KeyBindings
-from prompt_toolkit.layout import Float, FloatContainer, HSplit, Layout, VSplit, Window
-from prompt_toolkit.layout.controls import FormattedTextControl
+from prompt_toolkit.layout import Layout
 from prompt_toolkit.layout.margins import ScrollbarMargin
-from prompt_toolkit.layout.menus import CompletionsMenu
 from prompt_toolkit.lexers import PygmentsLexer
 from prompt_toolkit.widgets import TextArea
 
@@ -51,13 +55,16 @@ def _separar_errores(errores):
 
 
 class Editor:
-    def __init__(self, titulo, lineas, guardar, destino="", cubo=None, input=None, output=None):
-        self.titulo, self.destino, self.cubo = titulo, destino, cubo
+    def __init__(self, titulo, lineas, guardar, destino="", input=None, output=None):
+        self.titulo, self.destino = titulo, destino
         self.guardar_fn = guardar
         self.errores, self.motivos = [], {}
         self.guardado_alguna_vez = False
         self.mensaje, self.estilo_mensaje = "", "barra"
         self._confirmar_salida = False
+        self._banda = None          # None: "Editando"; si no, lo último que pasó
+        self.al_terminar = None     # lo asigna quien abre el editor (en_area o correr)
+        self._input, self._output = input, output
 
         self.texto = TextArea(
             text="\n".join(lineas),
@@ -65,39 +72,33 @@ class Editor:
             completer=WordCompleter(TODAS, ignore_case=True, match_middle=False),
             complete_while_typing=True,
             focus_on_click=True,
-            style="class:editor.codigo",
+            style="class:ed-codigo",
             input_processors=[vista.MarcarErrores(self)],
         )
         self.texto.window.left_margins = [vista.MargenConErrores(self)]
         self.texto.window.right_margins = [ScrollbarMargin(display_arrows=False)]
         self._guardado = self.texto.text
         self.texto.buffer.on_text_changed += lambda _: self._al_cambiar()
+        self._contenedor = vista.disposicion(self)
 
-        def linea(obtener, estilo=""):
-            return Window(FormattedTextControl(obtener), height=1, style=estilo)
+    # -- como vista del área de la pantalla ------------------------------------
+    def contenedor(self):
+        return self._contenedor
 
-        pantalla = HSplit([
-            Window(height=1),
-            linea(lambda: vista.pestana(self)),
-            self.texto,
-            linea(lambda: vista.barra(self), lambda: vista.estilo_barra(self)),
-            Window(height=1),
-            linea(vista.atajos),
-        ])
-        margen = lambda: Window(width=2)  # noqa: E731
-        cuerpo = FloatContainer(
-            content=VSplit([margen(), pantalla, margen()]),
-            floats=[Float(xcursor=True, ycursor=True, content=CompletionsMenu(max_height=8))],
-        )
-        self.app = Application(
-            layout=Layout(HSplit([cuerpo], style="class:editor"), focused_element=self.texto),
-            key_bindings=self._teclas(),
-            style=ESTILO_EDITOR,
-            full_screen=True,
-            mouse_support=True,
-            input=input,
-            output=output,
-        )
+    def teclas(self):
+        return self._teclas()
+
+    def foco(self):
+        return self.texto
+
+    def estilo(self):
+        return ESTILO_EDITOR
+
+    def banda(self):
+        """Lo que dice la franja de arriba mientras el editor está abierto."""
+        if self._banda is not None:
+            return dict(self._banda)
+        return self._decir("normal", f"Editando {self.titulo}", self.destino, "Ctrl+S guarda, Ctrl+Q sale.")
 
     # -- estado --------------------------------------------------------------
     @property
@@ -106,19 +107,31 @@ class Editor:
 
     def _al_cambiar(self):
         self._confirmar_salida = False
+        self._banda = None
         if self.errores:  # el texto cambió: las marcas pueden no corresponder
             self.errores, self.motivos = [], {}
 
     def _avisar(self, mensaje, estilo="barra"):
         self.mensaje, self.estilo_mensaje = mensaje, estilo
 
+    @staticmethod
+    def _decir(animo, titular, linea2="", linea3=""):
+        return {"animo": animo, "titular": titular, "linea2": linea2, "linea3": linea3}
+
+    def _codigo(self, n):
+        lineas = self.texto.text.split("\n")
+        return lineas[n - 1].strip() if 0 < n <= len(lineas) else ""
+
     def _detalle(self, n):
         """Por qué falló la línea n: el motivo si el controlador lo dio, si no el código de la línea."""
         if n in self.motivos:
             return self.motivos[n]
-        lineas = self.texto.text.split("\n")
-        codigo = lineas[n - 1].strip() if 0 < n <= len(lineas) else ""
+        codigo = self._codigo(n)
         return f"«{codigo}»" if codigo else ""
+
+    def _linea_en_banda(self, n):
+        codigo = self._codigo(n)
+        return f"Línea {n}: {codigo}" if codigo else f"Línea {n}"
 
     # -- acciones ------------------------------------------------------------
     def guardar(self):
@@ -126,10 +139,12 @@ class Editor:
         try:
             errores = self.guardar_fn(lineas)
         except Exception as e:  # noqa: BLE001 - se muestra en la barra
-            self._poner_cubo("error")
             n = getattr(e, "lineno", None)  # SyntaxError dice en qué línea
             donde = f" (línea {n})" if isinstance(n, int) else ""
-            self._avisar(f"No se guardó{donde}: {getattr(e, 'msg', None) or e}", "barra.error")
+            motivo = getattr(e, "msg", None) or str(e)
+            self._avisar(f"No se guardó{donde}: {motivo}", "barra.error")
+            self._banda = self._decir("error", "No se guardó", f"{motivo}{donde}",
+                                      "El texto sigue aquí: corrígelo y vuelve a guardar.")
             return False
         self._guardado = self.texto.text
         self.guardado_alguna_vez = True
@@ -137,15 +152,18 @@ class Editor:
         if len(self.errores) == 1:
             n = self.errores[0]
             detalle = self._detalle(n)
-            self._poner_cubo("error")
             self._avisar(f"Error de sintaxis en la línea {n}{': ' + detalle if detalle else ''}", "barra.aviso")
+            self._banda = self._decir("error", "Guardado con un error", self._linea_en_banda(n),
+                                      "Ctrl+E lleva a la línea.")
         elif self.errores:
-            self._poner_cubo("error")
             self._avisar(f"Errores de sintaxis en las líneas {', '.join(map(str, self.errores))}"
                          " (Ctrl+E va a cada una)", "barra.aviso")
+            self._banda = self._decir("error", f"Guardado con {len(self.errores)} errores",
+                                      f"Líneas {', '.join(map(str, self.errores))}", "Ctrl+E va a cada una.")
         else:
-            self._poner_cubo("listo")
             self._avisar(f"Guardado en {self.destino}" if self.destino else "Guardado", "barra.ok")
+            self._banda = self._decir("listo", f"{self.titulo} guardado", self.destino,
+                                      "Ctrl+Q vuelve a la consola.")
         return True
 
     def ir_al_error(self):
@@ -158,18 +176,20 @@ class Editor:
         detalle = self._detalle(siguiente)
         cual = f" ({self.errores.index(siguiente) + 1} de {len(self.errores)})" if len(self.errores) > 1 else ""
         self._avisar(f"Línea {siguiente}{cual}{': ' + detalle if detalle else ''}", "barra.aviso")
+        if self._banda is not None:
+            self._banda = dict(self._banda, linea2=self._linea_en_banda(siguiente))
 
     def salir(self):
         if self.modificado and not self._confirmar_salida:
             self._confirmar_salida = True
             self._avisar("Hay cambios sin guardar: Ctrl+Q otra vez para salir sin guardar, Ctrl+S para guardar",
                          "barra.aviso")
+            self._banda = self._decir("pensando", "¿Salir sin guardar?", f"{self.titulo} tiene cambios sin guardar.",
+                                      "Ctrl+Q otra vez sale; Ctrl+S guarda.")
             return
-        self.app.exit(result=ResultadoEditor(self.guardado_alguna_vez, self.texto.text.split("\n")))
-
-    def _poner_cubo(self, animo):
-        if self.cubo is not None:
-            self.cubo.poner(animo)
+        resultado = ResultadoEditor(self.guardado_alguna_vez, self.texto.text.split("\n"))
+        if self.al_terminar is not None:
+            self.al_terminar(resultado)
 
     # -- teclas --------------------------------------------------------------
     def _teclas(self):
@@ -210,5 +230,21 @@ class Editor:
 
         return kb
 
+    # -- solo, con su propia aplicación ------------------------------------------
     def correr(self) -> ResultadoEditor:
-        return self.app.run()
+        """Abre el editor a pantalla completa (sin la pantalla de la consola)."""
+        app = Application(
+            layout=Layout(self.contenedor(), focused_element=self.foco()),
+            key_bindings=self.teclas(),
+            style=self.estilo(),
+            full_screen=True,
+            mouse_support=True,
+            input=self._input,
+            output=self._output,
+        )
+        anterior = self.al_terminar
+        self.al_terminar = lambda resultado: app.exit(result=resultado)
+        try:
+            return app.run()
+        finally:
+            self.al_terminar = anterior

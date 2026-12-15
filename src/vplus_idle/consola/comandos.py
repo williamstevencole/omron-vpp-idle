@@ -437,8 +437,12 @@ def _programa(idle, args):
             raise ValueError("; ".join(problemas))
         return b.guardar_programa(texto, modulo)
 
+    # Con la pantalla, el editor se abre en el área de la izquierda (la franja de Cubo
+    # dice cómo va y el panel del robot sigue a la derecha); sin ella, a pantalla completa.
+    # El controlador solo marca las líneas con error ('?' en ListP), sin decir por qué:
+    # el editor muestra el código de cada una.
     idle.cubo.poner("normal")
-    resultado = idle.primer_plano(lambda: Editor(nombre, lineas, guardar, destino=destino, cubo=idle.cubo).correr())
+    resultado = idle.en_area(Editor(nombre, lineas, guardar, destino=destino))
 
     if not resultado.guardado:
         idle.consola.print(Text(f"{nombre}: sin cambios guardados.", style="dim"))
