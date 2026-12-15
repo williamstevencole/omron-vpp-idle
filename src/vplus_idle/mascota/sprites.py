@@ -11,11 +11,11 @@ SOMBRA = "#7d8799"     # antena, piernas y pinza
 PANTALLA = "#141821"   # fondo de la cara
 LED_APAGADO = "#3a4150"
 
-LED_CONEXION = {
-    "sim": "#5fafff",       # azul: simulador local
-    "emulador": "#d787ff",  # violeta: emulador de ACE
-    "real": "#5fff87",   # verde: controlador real
-    "nada": "#ff5f5f",   # rojo: sin conexión
+LED_CONEXION = {            # los mismos que el ● del panel del robot (lateral.py)
+    "sim": "#5f9ee0",       # azul: simulador local
+    "emulador": "#b48ae6",  # violeta: emulador de ACE
+    "real": "#ef6a5e",      # rojo: controlador real, cuidado
+    "nada": "#6c6f69",      # gris: sin conexión
 }
 
 # --- Ojos: 2 filas x 3 columnas (grande) y 2 columnas (barra de estado) -----

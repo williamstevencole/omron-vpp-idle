@@ -122,3 +122,29 @@ def test_fondo_y_linea_segun_el_animo(idle):
     e = banda.estado(idle)
     assert banda.fondo(e) == "bg:#2a1f20"
     assert "#43282a" in banda.estilo_linea(e)
+
+
+def test_torre_en_una_sola_columna(idle):
+    frag = banda.dibujar(idle, banda.estado(idle), 120, "grande")
+    filas = _texto(frag).split("\n")
+    x = filas[0].index("▄▄▄▄")
+    torre = [f[x:x + 4] for f in filas]
+    # tapa, cuatro luces de 2 filas pegadas (sin huecos), base y poste
+    assert torre[0] == "▄▄▄▄" and torre[1:9] == ["████"] * 8 and torre[9] == "▀▜▛▀" and torre[10] == " ▐▌ "
+
+
+def test_ojos_del_color_del_animo(idle):
+    idle.cubo.poner("trabajando")
+    e = banda.estado(idle, ocupado="MOVE p1", comando="MOVE p1")
+    frag = banda.dibujar(idle, e, 120, "grande")
+    # los ojos (en negrita sobre la pantalla de Cubo, abiertos o parpadeando) en ámbar
+    ojos = [s for s, t in frag if s.startswith("bold") and "bg:#141821" in s and t.strip()]
+    assert ojos and all(banda.TONOS["trabajando"].color in s for s in ojos)
+
+
+def test_barra_de_progreso_y_estado_de_una_vista(idle):
+    e = banda.de_vista({"animo": "trabajando", "titular": "Moviendo", "linea2": "MOVE p1", "linea3": "",
+                        "progreso": 0.5, "detalle": "Z 191.2 → 150.0"})
+    texto = _texto(banda.dibujar(idle, e, 120, "grande"))
+    assert "━━━━" in texto and "Z 191.2 → 150.0" in texto
+    assert banda.de_vista({"animo": "raro", "titular": "x"}).animo == "normal"

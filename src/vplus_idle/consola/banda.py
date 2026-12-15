@@ -3,10 +3,15 @@
     ┌──────────────────────────────────────────────────────────────┐
     │         ● ?                                       ▄▄▄▄       │
     │         ┃               Moviendo el robot         ████ error │
-    │  ▗▄▄▄▄▄▄█▄▄▄▄▄▄▖                                  ▀▀▀▀       │
+    │  ▗▄▄▄▄▄▄█▄▄▄▄▄▄▖                                  ████       │
     │  ...  Cubo  ...         ⠹ MOVE TRANS(...)         ████ trabajando
-    │                         1.2 s.  Ctrl+C lo detiene. ...       │
+    │                         1.2 s.  Ctrl+C lo detiene. ████      │
+    │                         ━━━━━━━━━━━━━━━━  Z 191.2  ...  ▀▜▛▀ │
     └──────────────────────────────────────────────────────────────┘
+
+El fondo de la franja y su línea inferior toman el tono del ánimo; los ojos de Cubo,
+el titular y la luz encendida, su color. La torre es una sola columna: tapa, las
+cuatro luces pegadas y el poste.
 
 No se desplaza con la salida. Se redibuja varias veces por segundo, así que solo
 lee lo que ya está en memoria: el ánimo de Cubo, lo que corre en la pantalla, el
@@ -68,6 +73,16 @@ class Estado:
     titular: str
     linea2: str     # qué se está haciendo
     linea3: str     # una pista
+    progreso: float = None   # 0..1: barra ━━━ debajo (un movimiento con datos)
+    detalle: str = ""        # al lado de la barra, p. ej. "Z 191.2 → 150.0"
+
+
+def de_vista(datos):
+    """Estado a partir del dict que devuelve vista.banda() (jog, editor)."""
+    animo = datos.get("animo", "normal")
+    return Estado(animo if animo in TONOS else "normal", datos.get("titular", "") or "",
+                  datos.get("linea2", "") or "", datos.get("linea3", "") or "",
+                  datos.get("progreso"), datos.get("detalle", "") or "")
 
 
 def tamano(filas, ancho):
@@ -173,9 +188,11 @@ def _filas_de_rich(texto):
     return filas
 
 
-def _cubo(idle, cara):
-    parpadeo = int(time.time() * 2) % 8 == 0
-    dibujo = idle.cubo.dibujo(cara=cara, ojos="cerrado" if parpadeo else None)
+def _cubo(idle, animo, cara):
+    """Cubo en el ánimo de la franja, con los ojos del color del ánimo."""
+    parpadeo = int(time.time() * 2) % 8 == 0 and animo != "error"
+    dibujo = idle.cubo.dibujo(cara=cara, ojos="cerrado" if parpadeo else None,
+                              animo=animo, color=TONOS[animo].color)
     filas = _filas_de_rich(dibujo)
     return [f + [("", " " * (_ANCHO_CUBO - sum(get_cwidth(t) for _, t in f)))] for f in filas]
 
@@ -188,19 +205,28 @@ def _luz(nombre, animo):
 
 
 def _torre(animo, alto):
-    """La torre de luces: 9 filas (tapa y 2 filas por luz) o 4 (una por luz)."""
-    filas = []
-    if alto >= 9:
-        filas.append([(POSTE, "▄▄▄▄"), ("", " " * (_ANCHO_TORRE - 4))])
-        for nombre in LUCES:
-            foco, estilo = _luz(nombre, animo)
-            filas.append([(foco, "████"), ("", " "), (estilo, nombre.ljust(_ANCHO_TORRE - 5))])
-            filas.append([(foco, "▀▀▀▀"), ("", " " * (_ANCHO_TORRE - 4))])
-    else:
-        for nombre in LUCES:
-            foco, estilo = _luz(nombre, animo)
-            filas.append([(foco, "████"), ("", " "), (estilo, nombre.ljust(_ANCHO_TORRE - 5))])
-    return filas
+    """La torre de luces en 'alto' filas, como una sola columna: la tapa, las cuatro
+    luces pegadas (2 filas cada una si cabe, si no 1), la base y el poste hasta abajo."""
+    por_luz = 2 if alto >= 2 + 2 * len(LUCES) else 1
+    vacio = " " * (_ANCHO_TORRE - 4)
+    filas = [[(POSTE, "▄▄▄▄"), ("", vacio)]]
+    for nombre in LUCES:
+        foco, estilo = _luz(nombre, animo)
+        filas.append([(foco, "████"), ("", " "), (estilo, nombre.ljust(_ANCHO_TORRE - 5))])
+        filas += [[(foco, "████"), ("", vacio)]] * (por_luz - 1)
+    filas.append([(POSTE, "▀▜▛▀"), ("", vacio)])
+    while len(filas) < alto:
+        filas.append([(POSTE, " ▐▌ "), ("", vacio)])
+    return filas[:alto]
+
+
+def _barra(e, ancho):
+    """La barra ━━━ de un movimiento y el detalle a su lado."""
+    detalle = f"  {e.detalle}" if e.detalle else ""
+    largo = max(4, min(24, ancho - get_cwidth(detalle)))
+    lleno = round(max(0.0, min(1.0, e.progreso)) * largo)
+    return [(TONOS[e.animo].color, "━" * lleno), (POSTE, "━" * (largo - lleno)),
+            (GRIS, _cortar(detalle, ancho - largo))]
 
 
 def _textos(e, ancho, alto):
@@ -212,6 +238,10 @@ def _textos(e, ancho, alto):
         [(TEXTO, _cortar(e.linea2, ancho))],
         [(GRIS, _cortar(e.linea3, ancho))],
     ]
+    if e.progreso is not None:
+        bloque.append(_barra(e, ancho))
+    if len(bloque) > alto:
+        del bloque[1]     # sin la fila de aire
     arriba = max(0, (alto - len(bloque)) // 2)
     vacia = [("", " " * ancho)]
     filas = [vacia] * arriba + bloque
@@ -224,20 +254,26 @@ def dibujar(idle, e, ancho, modo):
     if modo == "compacta":
         return _compacta(idle, e, ancho)
 
-    cubo = _cubo(idle, cara=(modo == "cara"))
+    filas = ALTO[modo] - 1          # sin la línea inferior
+    cubo = _cubo(idle, e.animo, cara=(modo == "cara"))
     alto = len(cubo)
     con_torre = ancho - _MARGEN * 2 - _ANCHO_CUBO - 4 - 3 - _ANCHO_TORRE >= 20
     ancho_texto = ancho - _MARGEN * 2 - _ANCHO_CUBO - 4 - ((3 + _ANCHO_TORRE) if con_torre else 0)
     textos = _textos(e, ancho_texto, alto)
-    torre = _torre(e.animo, alto) if con_torre else []
+    torre = _torre(e.animo, filas) if con_torre else []
 
     margen = [("", " " * _MARGEN)]
-    partes = [("", "\n")]   # una fila de aire arriba
-    for i in range(alto):
-        partes += margen + cubo[i] + [("", "    ")] + textos[i]
-        if con_torre:
-            partes += [("", "   ")] + (torre[i] if i < len(torre) else [("", " " * _ANCHO_TORRE)])
-        partes.append(("", "\n"))
+    sin_cubo = [("", " " * _ANCHO_CUBO)]
+    sin_texto = [("", " " * ancho_texto)]
+    partes = []
+    for i in range(filas):
+        j = i - 1                   # una fila de aire arriba de Cubo
+        dentro = 0 <= j < alto
+        partes += margen + (cubo[j] if dentro else sin_cubo) + [("", "    ")] + (textos[j] if dentro else sin_texto)
+        if con_torre:               # la torre ocupa todo el alto, de la tapa al poste
+            partes += [("", "   ")] + torre[i]
+        if i < filas - 1:
+            partes.append(("", "\n"))
     return partes
 
 

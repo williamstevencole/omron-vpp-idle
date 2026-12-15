@@ -36,22 +36,26 @@ class Cubo:
         return LED_CONEXION.get(self.conexion, LED_CONEXION["nada"])
 
     # -- dibujo ---------------------------------------------------------------
-    def dibujo(self, *, cara=False, brazos=None, ojos=None, led_encendido=True, pinza=None) -> Text:
+    def dibujo(self, *, cara=False, brazos=None, ojos=None, led_encendido=True, pinza=None,
+               animo=None, color=None) -> Text:
         """Arma el dibujo.
 
         cara:  solo la pantalla (4 filas) en vez del cuerpo entero (9 filas).
         brazos / ojos:  reemplazan los del ánimo (para animar).
         pinza:  None, "abierta" o "cerrada".
+        animo:  dibuja ese ánimo sin cambiar el de Cubo (la franja de la pantalla).
+        color:  color de los ojos y la marca, en vez del del ánimo.
         """
-        a = self._a
+        a = ANIMOS.get(animo, self._a) if animo else self._a
+        color = color or a.color
         ojo = OJOS[ojos or a.ojos][0]
         brazo_izq, brazo_der = BRAZOS[brazos or a.brazos]
         color_led = self.led if led_encendido else LED_APAGADO
         en_pantalla = f"on {PANTALLA}"
-        estilo_ojo = f"bold {a.color} {en_pantalla}"
+        estilo_ojo = f"bold {color} {en_pantalla}"
 
         cuerpo = {
-            0: [("       ", ""), ("●", f"bold {color_led}"), (" ", ""), (a.marca, f"bold {a.color}"), ("     ", "")],
+            0: [("       ", ""), ("●", f"bold {color_led}"), (" ", ""), (a.marca, f"bold {color}"), ("     ", "")],
             1: [("       ", ""), ("┃", SOMBRA), ("       ", "")],
             2: [("▗▄▄▄▄▄▄█▄▄▄▄▄▄▖", CUERPO)],
             3: [("▐█", CUERPO), ("▀" * 11, f"{CUERPO} {en_pantalla}"), ("█▌", CUERPO)],
