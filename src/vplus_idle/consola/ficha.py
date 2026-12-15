@@ -41,13 +41,22 @@ def _tabla_juntas(f):
               expand=False, pad_edge=True)
     t.add_column("", style="bold cyan")
     t.add_column("Posición", justify="right")
+    t.add_column("Mínimo", justify="right", style="dim")
+    t.add_column("Máximo", justify="right", style="dim")
     t.add_column("Qué mueve", style="dim")
     arts = f.articulaciones
     for i, v in enumerate(f.juntas):
         art = arts[i] if i < len(arts) else None
         unidad = art.unidad if art else ""
-        t.add_row(f"J{i + 1}", f"{v:10.3f} {unidad:<2}", art.descripcion if art else "")
+        fuera = art is not None and art.con_limites and not art.minimo <= v <= art.maximo
+        t.add_row(f"J{i + 1}", Text(f"{v:10.3f} {unidad:<2}", style="bold red" if fuera else ""),
+                  _limite(art.minimo if art else None, unidad), _limite(art.maximo if art else None, unidad),
+                  art.descripcion if art else "")
     return t
+
+
+def _limite(valor, unidad):
+    return "—" if valor is None else f"{valor:g} {unidad}"
 
 
 def _tabla_pose(f):
@@ -64,6 +73,11 @@ def panel_ficha(f):
     partes = [_datos(f), Text("")]
     if f.juntas:
         partes.append(_tabla_juntas(f))
+        arts = f.articulaciones
+        if any(a.minimo is not None or a.maximo is not None for a in arts):
+            origen = getattr(f, "origen_limites", "")
+            partes.append(Text(f"Límites {origen}." if origen else "Límites de origen desconocido.",
+                               style="dim italic"))
     else:
         partes.append(Text("No pude leer las articulaciones.", style="yellow"))
     if f.pose:
