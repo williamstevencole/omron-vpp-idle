@@ -360,13 +360,88 @@ def test_programa_idle_jog_es_valido():
         sum(l.strip() == "END" for l in programa.LINEAS)
 
 
+def _texto(j):
+    return "".join(t for _, t in j._dibujar())
+
+
 def test_jog_dibuja_articulaciones_y_resalta_la_elegida():
-    texto = "".join(t for _, t in panel(Simulador(potencia=True))._dibujar())
-    assert "JOG articular · continuo" in texto and "velocidad 10 %" in texto
-    assert "J6" in texto and "1-6 articulación" in texto and "Tab mundo" in texto
     j = panel(Simulador(potencia=True))
+    texto = _texto(j)
+    assert "Tab  Articular  Mundo" in texto and "M  Continuo  Pasos" in texto
+    assert "+/- Velocidad  10  20  35  50  75  100  %" in texto
+    assert ("class:nivel-elegido", " 10 ") in j._dibujar()
+    assert ("class:opcion-elegida", " Articular ") in j._dibujar()
+    assert "J6" in texto and "1-6 articulación" in texto and "Tab mundo" in texto
+    assert "Esc volver a la consola" in texto and "Espacio para en seco" in texto
     j.elegir_junta(3)
-    assert ("class:elegida", "J3") in j._dibujar()
+    assert ("class:fila class:elegida", "J3 ") in j._dibujar()
+    assert ("class:fila class:caja-elegida", " 3 ") in j._dibujar()
+    assert "▲ ↑  ▼ ↓" in _texto(j)
+
+
+class _Art:
+    """Como omron_ace.identidad.Articulacion, con límites."""
+
+    def __init__(self, nombre, descripcion, minimo=None, maximo=None, lineal=False):
+        self.nombre, self.descripcion, self.lineal = nombre, descripcion, lineal
+        self.minimo, self.maximo = minimo, maximo
+        self.unidad = "mm" if lineal else "°"
+
+
+def _con_limites():
+    sim = Simulador(potencia=True)
+    sim.juntas = [0.0, -75.0, 90.0, 0.0]
+    sim.articulaciones = [_Art("J1", "Hombro (giro de la base)", -140, 140), _Art("J2", "Codo", -150, 150),
+                          _Art("J3", "Eje vertical", 0, 180, lineal=True), _Art("J4", "Muñeca")]
+    return sim
+
+
+def test_jog_dibuja_la_regla_con_los_limites_y_la_aguja():
+    j = panel(_con_limites())
+    filas = _texto(j).splitlines()
+    j1 = next(f for f in filas if " J1 " in f)
+    assert "hombro" in j1 and "0.00°" in j1 and "-140° ├" in j1 and "┤ +140°" in j1
+    assert j1.split("├")[1].split("┤")[0].count("┃") == 1           # la aguja en el centro (┼ tapado)
+    j2 = next(f for f in filas if " J2 " in f)
+    regla = j2.split("├")[1].split("┤")[0]
+    assert regla.index("┃") < regla.index("┼")                       # -75 está a la izquierda del cero
+    assert "90.00 mm" in next(f for f in filas if " J3 " in f)
+    j4 = next(f for f in filas if " J4 " in f)
+    assert "├" not in j4 and "muñeca" in j4                          # sin límites: sin regla
+    assert all(len(f) <= 79 for f in filas)                          # cabe en 80 columnas
+    assert len({f.index("├") for f in filas if "├" in f}) == 1       # reglas alineadas
+
+
+def test_jog_la_regla_crece_con_el_ancho_de_la_terminal():
+    from prompt_toolkit.data_structures import Size
+
+    class Ancha(DummyOutput):
+        def get_size(self):
+            return Size(rows=40, columns=140)
+
+    angosta = next(f for f in _texto(panel(_con_limites())).splitlines() if " J1 " in f)
+    ancha = next(f for f in _texto(Jog(_con_limites(), en_hilo=False, output=Ancha())).splitlines()
+                 if " J1 " in f)
+    assert len(ancha) > len(angosta) and len(ancha) <= 139
+
+
+def test_jog_mientras_se_mueve_dice_que_y_con_que_tecla():
+    j = panel(Simulador(potencia=True))
+    j.elegir_junta(4)
+    j.moviendo, j.tecla = True, ("j4", 1)
+    assert ("class:moviendo", "  ▲ J4 +  moviendo mientras mantengas ↑") in j._dibujar()
+    j.articular, j.tecla = False, ("dz", -1)
+    assert "▼ Z −  moviendo mientras mantengas PgDn" in _texto(j)
+
+
+def test_jog_en_pasos_muestra_los_tamanos_de_paso_y_las_teclas_de_mundo():
+    j = panel(Simulador(potencia=True))
+    j.continuo = False
+    assert "+/- Paso  1  5  15  °" in _texto(j) and "+ - paso" in _texto(j)
+    j.articular = False
+    texto = _texto(j)
+    assert "+/- Paso  1  10  50  mm" in texto and "PgUp PgDn" in texto and "Tab articular" in texto
+    assert "400.00 mm" in texto
 
 
 def test_jog_tramos_crecen_con_la_velocidad_hasta_un_tope():

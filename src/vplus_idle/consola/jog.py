@@ -27,17 +27,39 @@ from prompt_toolkit.layout import Layout, Window
 from prompt_toolkit.layout.controls import FormattedTextControl
 from prompt_toolkit.styles import Style
 
+# Colores de la maqueta (docs de diseño): texto claro, apagado, tenue y ámbar para lo
+# que se está moviendo o se eligió.
+_TEXTO, _APAGADO, _TENUE, _REGLA = "#e3e1d6", "#9a9c94", "#6c6f69", "#4a4e55"
+_AMBAR, _FONDO_ELEGIDA, _OSCURO, _BORDE = "#f2b300", "#262a2f", "#1c1f23", "#3a3f46"
+
 ESTILO_JOG = Style.from_dict({
-    "titulo": "bold #5fd7ff",
-    "eje": "#6c7086",
-    "valor": "bold",
-    "elegida": "bold reverse #5fd7ff",
-    "paso": "bold #ffd75f",
+    "titulo": _TENUE,
+    "texto": _TEXTO,
+    "eje": _APAGADO,                       # descripción de la articulación, etiquetas
+    "tenue": _TENUE,
+    "valor": f"bold {_TEXTO}",
+    "tecla": f"bold {_TEXTO}",             # pie: la tecla
+    "ayuda": _APAGADO,                     # pie: qué hace; explicación
+    "selector": _TENUE,                    # la tecla de cada selector (Tab, M, +/-)
+    "opcion": _APAGADO,
+    "opcion-elegida": f"bg:{_TEXTO} {_OSCURO} bold",
+    "nivel-elegido": f"bg:{_AMBAR} {_OSCURO} bold",
+    "caja": f"bg:{_BORDE} {_APAGADO} bold",       # el número de la articulación
+    "caja-elegida": f"bg:{_AMBAR} {_OSCURO} bold",
+    "fila": f"bg:{_FONDO_ELEGIDA}",               # fondo de la fila elegida
+    "acento": f"{_AMBAR} bold",                   # la barrita a la izquierda de la elegida
+    "elegida": f"{_AMBAR} bold",                  # nombre de la articulación elegida
+    "valor-elegido": f"{_AMBAR} bold",
+    "regla": _REGLA,
+    "limite": _TENUE,
+    "aguja": f"{_TEXTO} bold",
+    "aguja-elegida": f"{_AMBAR} bold",
+    "estado": f"{_AMBAR} bold",                   # ▲ ↑  ▼ ↓
+    "separador": "#2c3036",
+    "paso": f"{_AMBAR} bold",
     "ok": "#87ff87",
     "error": "#ff5f5f bold",
-    "moviendo": "#ffd75f bold",
-    "ayuda": "#6c7086",
-    "tecla": "bold #c8c8c8",
+    "moviendo": f"{_AMBAR} bold",
 })
 
 # Modo continuo: cuánto se espera una repetición de la tecla antes de dar por hecho
@@ -141,46 +163,184 @@ class Jog:
         self.mensaje = ("", texto)
 
     # -- dibujo ---------------------------------------------------------------
+    def _ancho(self) -> int:
+        """Columnas disponibles (una menos: escribir en la última hace saltar de línea)."""
+        try:
+            columnas = self.app.output.get_size().columns
+        except Exception:  # noqa: BLE001 - sin terminal (pruebas)
+            columnas = 80
+        return max(40, columnas - 1)
+
+    def _articulaciones(self) -> list:
+        """omron_ace.identidad.Articulacion de cada junta (nombre, descripción, límites)."""
+        arts = getattr(self.backend, "articulaciones", None)
+        if not arts and hasattr(self.backend, "ficha"):
+            try:
+                arts = self.backend.ficha().articulaciones
+            except Exception:  # noqa: BLE001
+                arts = None
+        return list(arts or ())
+
     def _dibujar(self):
-        sistema = "articular" if self.articular else "mundo"
-        modo = "continuo" if self.continuo else "pasos"
-        p = [("class:titulo", f" JOG {sistema} · {modo}"),
-             ("class:eje", f"  {self.titulo}\n" if self.titulo else "\n")]
-        if self.articular:
-            juntas = getattr(self.backend, "juntas", None) or ()
-            for i in range(1, self.n_juntas + 1):
-                valor = f"{juntas[i - 1]:9.3f}" if i <= len(juntas) else "        ?"
-                estilo = "class:elegida" if i == self.junta else "class:valor"
-                p += [("class:eje", "  "), (estilo, f"J{i}"), ("class:valor", valor)]
+        ancho = self._ancho()
+        p = []
+        if self.titulo:
+            p.append(("class:titulo", f"  {self.titulo[:ancho - 2]}\n"))
+        p += self._selectores(ancho) + [("", "\n")]
+        p += self._filas_articular(ancho) if self.articular else self._filas_mundo(ancho)
+        p.append(("", "\n"))
+        p += self._estado(ancho)
+        p += [("", "\n"), ("class:separador", "─" * ancho), ("", "\n")]
+        p += self._pie(ancho)
+        return p
+
+    def _selectores(self, ancho):
+        """Tab [Articular|Mundo]   M [Continuo|Pasos]   +/- Velocidad 10 20 [35] … %."""
+        def selector(tecla, opciones, elegida):
+            r = [("class:selector", f"{tecla} ")]
+            for o in opciones:
+                r.append(("class:opcion-elegida" if o == elegida else "class:opcion", f" {o} "))
+            return r
+
+        grupos = []
+        if hasattr(self.backend, "mover_relativo") and hasattr(self.backend, "mover_articulacion"):
+            grupos.append(selector("Tab", ("Articular", "Mundo"), "Articular" if self.articular else "Mundo"))
         else:
-            pose = getattr(self.backend, "pose", None) or ()
-            for e, v in zip(("X", "Y", "Z", "yaw", "pitch", "roll"), pose):
-                p += [("class:eje", f"  {e} "), ("class:valor", f"{v:9.3f}")]
-            if not pose:
-                p.append(("class:eje", "  (posición desconocida)"))
-        p += [("", "\n  "), ("class:paso", self.nivel), ("", "   ")]
+            grupos.append([("class:opcion-elegida", " Articular " if self.articular else " Mundo ")])
+        if self.continuo_posible:
+            grupos.append(selector("M", ("Continuo", "Pasos"), "Continuo" if self.continuo else "Pasos"))
+        else:
+            grupos.append([("class:opcion-elegida", " Pasos ")])
+
+        nivel = [("class:selector", "+/- "), ("class:opcion", "Velocidad " if self.continuo else "Paso ")]
+        for v in self.niveles:
+            nivel.append(("class:nivel-elegido" if v == self.valor_nivel else "class:opcion", f" {v} "))
+        if self.continuo:
+            nivel.append(("class:opcion", " %"))
+            monitor = getattr(self.backend, "velocidad", None)
+            if isinstance(monitor, (int, float)) and monitor > 0:
+                nivel.append(("class:opcion", f"  ≈ {self.valor_nivel * monitor / 100:g} % real"))
+        elif self.articular:
+            nivel.append(("class:opcion", " °"))
+        else:
+            nivel.append(("class:opcion", f" mm  (giro {GIRO_POR_PASO[self.valor_nivel]}°)"))
+        grupos.append(nivel)
+
+        # En una línea si cabe; si no, el nivel baja a la siguiente
+        lineas, actual = [], []
+        for g in grupos:
+            largo = _largo(actual) + (3 if actual else 0) + _largo(g)
+            if actual and 2 + largo > ancho:
+                lineas.append(actual)
+                actual = []
+            actual = actual + ([("", "   ")] if actual else []) + g
+        lineas.append(actual)
+        p = []
+        for linea in lineas:
+            p += [("", "  ")] + linea + [("", "\n")]
+        return p
+
+    def _filas_articular(self, ancho):
+        juntas = getattr(self.backend, "juntas", None) or ()
+        arts = self._articulaciones()
+        # Columnas fijas: acento, caja, nombre, descripción, valor y ▲ ↑  ▼ ↓; la regla, el resto
+        largo_desc = max((len(_corta(a.descripcion)) for a in arts), default=0)
+        desc = min(largo_desc, 15 if ancho >= 78 else 8)
+        resto = ancho - (1 + 1 + 3 + 2 + 3 + (desc + 1 if desc else 0) + 11 + 2 + 10)
+        # Las etiquetas de los límites con el mismo ancho, para que las reglas queden alineadas
+        lims = [(_fmt_limite(a.minimo, a.unidad), _fmt_limite(a.maximo, a.unidad)) for a in arts
+                if getattr(a, "minimo", None) is not None and getattr(a, "maximo", None) is not None]
+        anchos = (max((len(m) for m, _ in lims), default=0), max((len(m) for _, m in lims), default=0))
+        p = []
+        for i in range(1, self.n_juntas + 1):
+            a = arts[i - 1] if i <= len(arts) else None
+            es = i == self.junta
+            unidad = a.unidad if a else "°"
+            f = "class:fila " if es else ""
+            fila = [(f + "class:acento", "▌" if es else " "), (f, " "),
+                    (f + ("class:caja-elegida" if es else "class:caja"), f" {i} "), (f, "  "),
+                    (f + ("class:elegida" if es else "class:valor"), f"{(a.nombre if a else f'J{i}'):<3}")]
+            if desc:
+                fila.append((f + "class:eje", " " + _corta(a.descripcion if a else "")[:desc].ljust(desc)))
+            valor = _fmt_valor(juntas[i - 1], unidad) if i <= len(juntas) else "?"
+            fila.append((f + ("class:valor-elegido" if es else "class:valor"), f"{valor:>11}"))
+            fila.append((f, "  "))
+            minimo, maximo = getattr(a, "minimo", None), getattr(a, "maximo", None)
+            v = juntas[i - 1] if i <= len(juntas) else None
+            fila += _regla(minimo, maximo, v, unidad, min(resto, 90), f, es, anchos)
+            if es:
+                fila.append((f + "class:estado", "  ▲ ↑  ▼ ↓"))
+            p += _rellenar(fila, ancho, f) + [("", "\n")]
+        return p
+
+    def _filas_mundo(self, ancho):
+        pose = getattr(self.backend, "pose", None) or ()
+        if not pose:
+            return [("class:eje", "  (posición desconocida)\n")]
+        teclas = {"X": "← →", "Y": "↑ ↓", "Z": "PgUp PgDn", "roll": ", ."}
+        ejes = {"X": "dx", "Y": "dy", "Z": "dz", "roll": "droll"}
+        moviendo = self.tecla[0] if self.moviendo and self.tecla else None
+        p = []
+        for e, v in zip(("X", "Y", "Z", "yaw", "pitch", "roll"), pose):
+            es = moviendo is not None and ejes.get(e) == moviendo
+            f = "class:fila " if es else ""
+            unidad = "mm" if e in ("X", "Y", "Z") else "°"
+            nombre = "giro" if e == "roll" else ""
+            fila = [(f + "class:acento", "▌" if es else " "), (f, " "),
+                    (f + ("class:elegida" if es else "class:valor"), f"{e:<6}"),
+                    (f + ("class:valor-elegido" if es else "class:valor"), f"{_fmt_valor(v, unidad):>12}"),
+                    (f, "   ")]
+            if e in teclas:
+                fila += [(f + ("class:estado" if es else "class:tecla"), teclas[e]),
+                         (f + "class:eje", f"  {nombre}" if nombre else "")]
+            p += _rellenar(fila, ancho, f) + [("", "\n")]
+        return p
+
+    def _estado(self, ancho):
         if self.moviendo:
-            texto = "moviendo…"
             if self.continuo and self.tecla:
-                texto = f"moviendo {nombre_eje(self.tecla[0])}{'+' if self.tecla[1] > 0 else '−'}…"
-            p.append(("class:moviendo", texto))
+                eje, signo = self.tecla
+                tecla = ("↑" if signo > 0 else "↓") if eje.startswith("j") else _flecha(eje, signo)
+                texto = (f"{'▲' if signo > 0 else '▼'} {nombre_eje(eje)} {'+' if signo > 0 else '−'}"
+                         f"  moviendo mientras mantengas {tecla}")
+            else:
+                texto = "moviendo…"
+            p = [("class:moviendo", f"  {texto}"[:ancho])]
         else:
-            p.append((f"class:{self.mensaje[0]}" if self.mensaje[0] else "class:ayuda", self.mensaje[1]))
+            estilo = f"class:{self.mensaje[0]}" if self.mensaje[0] else "class:texto"
+            p = [(estilo, f"  {self.mensaje[1]}"[:ancho])]
         p.append(("", "\n"))
         if self.aviso:
             p += [("class:error", f"  {self.aviso}"), ("", "\n")]
-        if self.articular:
-            ayuda = [(f"1-{self.n_juntas}", "articulación"), ("↑/↓", "mover"), ("←/→", "otra articulación")]
+        if self.continuo:
+            p.append(("class:ayuda", "  Suelta la tecla y el robot se detiene. Espacio para en seco."[:ancho]))
         else:
-            ayuda = [("←/→", "X"), ("↑/↓", "Y"), ("PgUp/PgDn", "Z"), (",/.", "giro")]
-        ayuda += [("+/-", "velocidad" if self.continuo else "paso"), ("Espacio", "parar")]
+            p.append(("class:ayuda", "  Cada pulsación es un paso corto. Espacio lo detiene."[:ancho]))
+        p.append(("", "\n"))
+        return p
+
+    def _pie(self, ancho):
+        if self.articular:
+            ayuda = [(f"1-{self.n_juntas}", "articulación"), ("↑ ↓", "mover"), ("← →", "otra articulación")]
+        else:
+            ayuda = [("← →", "X"), ("↑ ↓", "Y"), ("PgUp PgDn", "Z"), (", .", "giro")]
+        ayuda += [("+ -", "velocidad" if self.continuo else "paso"), ("Espacio", "parar")]
         if self.continuo_posible:
             ayuda.append(("M", "pasos" if self.continuo else "continuo"))
         if hasattr(self.backend, "mover_relativo") and hasattr(self.backend, "mover_articulacion"):
             ayuda.append(("Tab", "mundo" if self.articular else "articular"))
-        ayuda.append(("Esc", "salir"))
+        ayuda.append(("Esc", "volver a la consola"))
+        p, col = [("", "  ")], 2
         for tecla, que in ayuda:
-            p += [("class:tecla", f"  {tecla}"), ("class:ayuda", f" {que}")]
+            largo = len(tecla) + 1 + len(que)
+            if col > 2 and col + 3 + largo > ancho:
+                p += [("", "\n  ")]
+                col = 2
+            elif col > 2:
+                p.append(("", "   "))
+                col += 3
+            p += [("class:tecla", tecla), ("class:ayuda", f" {que}")]
+            col += largo
         return p
 
     # -- teclas ---------------------------------------------------------------
@@ -387,6 +547,70 @@ class Jog:
         if self._usado:
             self._usado = False
             self.backend.jog_terminar()
+
+
+def _largo(fragmentos) -> int:
+    return sum(len(t) for _, t in fragmentos)
+
+
+def _rellenar(fila, ancho, estilo):
+    """Completa la fila hasta el ancho (con el fondo de la elegida) o la recorta."""
+    falta = ancho - _largo(fila)
+    if falta >= 0:
+        return fila + ([(estilo, " " * falta)] if estilo else [])
+    r = []
+    for s, t in fila:
+        if ancho <= 0:
+            break
+        r.append((s, t[:ancho]))
+        ancho -= len(t)
+    return r
+
+
+def _corta(descripcion: str) -> str:
+    """'Hombro (giro de la base)' -> 'hombro'."""
+    d = (descripcion or "").split(" (")[0].strip()
+    return d[:1].lower() + d[1:]
+
+
+def _fmt_valor(v, unidad) -> str:
+    return f"{v:.2f}°" if unidad == "°" else f"{v:.2f} {unidad}"
+
+
+def _fmt_limite(x, unidad) -> str:
+    return f"{'+' if x > 0 else ''}{x:g}" + ("°" if unidad == "°" else " mm")
+
+
+def _regla(minimo, maximo, valor, unidad, ancho, estilo, elegida, anchos=(0, 0)) -> list:
+    """-140° ├────┼──┃────┤ +140°, con la aguja en el valor; ocupa `ancho` columnas
+    (en blanco si no hay límites o no cabe). anchos: de las etiquetas mínima y máxima."""
+    mn = mx = ""
+    if minimo is not None and maximo is not None and maximo > minimo:
+        mn = _fmt_limite(minimo, unidad).rjust(anchos[0])
+        mx = _fmt_limite(maximo, unidad).ljust(anchos[1])
+    barra = ancho - len(mn) - len(mx) - 2
+    if not mn or barra < 7:
+        return [(estilo, " " * max(0, ancho))]
+    r = ["├"] + ["─"] * (barra - 2) + ["┤"]
+    if minimo < 0 < maximo:
+        r[round((0 - minimo) / (maximo - minimo) * (barra - 1))] = "┼"
+    p = [(estilo + "class:limite", mn + " ")]
+    if valor is None:
+        p.append((estilo + "class:regla", "".join(r)))
+    else:
+        k = min(barra - 1, max(0, round((valor - minimo) / (maximo - minimo) * (barra - 1))))
+        p += [(estilo + "class:regla", "".join(r[:k])),
+              (estilo + ("class:aguja-elegida" if elegida else "class:aguja"), "┃"),
+              (estilo + "class:regla", "".join(r[k + 1:]))]
+    return p + [(estilo + "class:limite", " " + mx)]
+
+
+def _flecha(eje, signo) -> str:
+    for tecla, (e, s) in TECLAS_MUNDO.items():
+        if (e, s) == (eje, signo):
+            return {"right": "→", "left": "←", "up": "↑", "down": "↓",
+                    "pageup": "PgUp", "pagedown": "PgDn"}.get(tecla, tecla)
+    return ""
 
 
 def _motivo(e) -> str:
