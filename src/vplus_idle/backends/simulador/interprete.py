@@ -1,7 +1,7 @@
 """Simulador: un mini intérprete de un subconjunto de V+ para practicar sin robot.
 
 No es un emulador de eV+: los movimientos solo actualizan la pose (sin
-cinemática, límites ni colisiones).
+cinemática ni colisiones). El único límite es el del jog articular: ±180° por articulación.
 """
 
 import math
@@ -50,6 +50,11 @@ class Simulador:
             raise NameError(f"Ubicación no definida: {nombre} (usa HERE {nombre} o SET {nombre} = TRANS(...))")
         return list(self.ubicaciones[nombre])
 
+    LIMITE_JUNTAS = 180.0   # ± en cada articulación: el jog articular no pasa de aquí
+
+    def _limitar(self, i):
+        self.juntas[i] = max(-self.LIMITE_JUNTAS, min(self.LIMITE_JUNTAS, self.juntas[i]))
+
     def estado_corto(self) -> str:
         return f"SIM  pot:{'ON' if self.potencia else 'off'}  vel:{self.velocidad:g}%"
 
@@ -64,7 +69,9 @@ class Simulador:
             velocidad=self.velocidad,
             pose=tuple(self.pose),
             juntas=tuple(self.juntas),
-            articulaciones=articulaciones("", len(self.juntas)),
+            articulaciones=articulaciones("", len(self.juntas),
+                                          [(-self.LIMITE_JUNTAS, self.LIMITE_JUNTAS)] * len(self.juntas)),
+            origen_limites="del simulador",
             nota="Sin cinemática: las articulaciones solo cambian con /jog articular, "
                  "no siguen a los MOVE.",
         )
@@ -267,7 +274,9 @@ class Simulador:
         if getattr(self, "_jog", None) == clave:
             dt = min(ahora - self._jog_t, 0.25)
             if eje.startswith("j"):
-                self.juntas[int(eje[1:]) - 1] += signo * velocidad * self.JOG_GRADOS_S * dt
+                i = int(eje[1:]) - 1
+                self.juntas[i] += signo * velocidad * self.JOG_GRADOS_S * dt
+                self._limitar(i)
             else:
                 indice = {"dx": 0, "dy": 1, "dz": 2, "droll": 5}[eje]
                 rapidez = self.JOG_GRADOS_S if eje == "droll" else self.JOG_MM_S
@@ -281,6 +290,7 @@ class Simulador:
         if not 1 <= junta <= len(self.juntas):
             raise ValueError(f"El robot no tiene la articulación {junta}")
         self.juntas[junta - 1] += cambio
+        self._limitar(junta - 1)
         return tuple(self.juntas)
 
     def jog_detener(self):

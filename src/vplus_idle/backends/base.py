@@ -36,7 +36,8 @@ class FichaRobot:
     potencia: str = ""             # solo el simulador la sabe sin consultar
     pose: tuple = ()
     juntas: tuple = ()
-    articulaciones: list = field(default_factory=list)  # omron_ace.identidad.Articulacion
+    articulaciones: list = field(default_factory=list)  # omron_ace.identidad.Articulacion (con límites)
+    origen_limites: str = ""       # de dónde salen los límites: "leídos del controlador (INRANGE)"...
     nota: str = ""
 
 

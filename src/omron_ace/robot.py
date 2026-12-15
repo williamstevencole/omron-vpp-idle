@@ -143,6 +143,39 @@ class AceRobot:
         """Qué controlador y qué robot es (comando ID), como omron_ace.identidad.IdRobot."""
         return leer_id(self.command("id"), self.robot)
 
+    def joint_limits(self, span=2000.0, precision=0.05):
+        """[(minimo, maximo)] de cada articulacion segun el controlador, SIN mover el robot.
+        Un extremo que no se pudo encontrar queda en None.
+
+        La DLL no tiene una funcion para los limites de software (estan en la
+        configuracion del robot, la que edita SPEC o ACE) y V+ tampoco. Se buscan con
+        INRANGE(#PPOINT(...)): con las demas articulaciones donde estan, se busca por
+        biseccion el valor mas lejano en que INRANGE no marca el bit de esa articulacion
+        (bits 1-12, ver vplus.motivos_inrange). Unas 18 consultas por extremo: hacerlo
+        una vez al conectar, no en cada refresco. Sin probar contra un controlador:
+        quien lo llama debe tener un plan B (los limites de catalogo)."""
+        actuales = list(self.joints())
+        return [(self._joint_limit(actuales, i, -1, span, precision),
+                 self._joint_limit(actuales, i, +1, span, precision)) for i in range(len(actuales))]
+
+    def _joint_limit(self, actuales, i, sign, span, precision):
+        def inside(valor):
+            p = list(actuales)
+            p[i] = valor
+            codigo = int(self.eval(f"inrange(#ppoint({','.join(f'{v:.4f}' for v in p)}))"))
+            return not codigo >> i & 1
+
+        dentro, fuera = actuales[i], actuales[i] + sign * span
+        if not inside(dentro) or inside(fuera):
+            return None        # ya fuera de su limite (o INRANGE no lo dice), o sin limite cercano
+        while abs(fuera - dentro) > precision:
+            medio = (dentro + fuera) / 2
+            if inside(medio):
+                dentro = medio
+            else:
+                fuera = medio
+        return round(dentro, 1)
+
     def in_range(self, x, y, z, yaw=0.0, pitch=180.0, roll=180.0):
         """Revisa con INRANGE si el robot puede llegar a un punto, SIN moverlo.
         Devuelve una lista de motivos; vacia = alcanzable."""

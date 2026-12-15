@@ -11,7 +11,7 @@ funciona en una PC sin ACE.
 import threading
 
 from omron_ace.errores import VPlusError
-from omron_ace.identidad import IdRobot, articulaciones, tipo_de_robot
+from omron_ace.identidad import IdRobot, articulaciones, con_limites_leidos, limites_de_catalogo, tipo_de_robot
 from omron_ace.programas import nombre_del_programa
 from omron_ace.vplus import ESTADOS_ROBOT, INSTRUCCIONES_PROGRAMA
 
@@ -87,7 +87,12 @@ class BackendAce:
             self._ultimo_error = str(e)
         self.refrescar()
         self.id_robot = self._identificar()
+        # Primero los límites de catálogo; el hilo de vigilancia los reemplaza con los
+        # del controlador (leer_limites) antes de empezar a refrescar.
         self.articulaciones = articulaciones(self.id_robot.robot, len(self.juntas))
+        self.origen_limites = ("de catálogo, aproximados" if limites_de_catalogo(self.id_robot.robot)
+                               else "")
+        self.limites_leidos = threading.Event()
         self._vigia = threading.Thread(target=self._vigilar, daemon=True)
         self._vigia.start()
 
@@ -110,6 +115,7 @@ class BackendAce:
     def _vigilar(self):
         """Hilo: lee la posición en vivo (y cada tanto el estado) para la barra,
         y avisa cuando termina el programa de /correr."""
+        self.leer_limites()
         n = 0
         while not self._parar.wait(self.INTERVALO_POSE):
             try:
@@ -122,6 +128,20 @@ class BackendAce:
                     self._fin_de_fondo()
             except Exception as e:  # noqa: BLE001
                 self._ultimo_error = str(e)
+
+    def leer_limites(self):
+        """Límites de software de las articulaciones, del controlador (AceRobot.joint_limits,
+        con INRANGE). Una sola vez, al conectar: son ~150 consultas. Si falla, quedan los
+        de catálogo."""
+        try:
+            leidos = self.robot.joint_limits()
+            if any(lim is not None for par in leidos for lim in par):
+                self.articulaciones = con_limites_leidos(self.articulaciones, leidos)
+                self.origen_limites = "leídos del controlador (INRANGE)"
+        except Exception as e:  # noqa: BLE001 - sin límites del controlador, sigue el catálogo
+            self._ultimo_error = str(e)
+        finally:
+            self.limites_leidos.set()
 
     def _identificar(self):
         """ID del controlador. Si falla, la consola sigue: la ficha muestra '?'."""
@@ -147,6 +167,7 @@ class BackendAce:
             pose=tuple(self.pose or ()),
             juntas=tuple(self.juntas),
             articulaciones=self.articulaciones,
+            origen_limites=self.origen_limites,
         )
 
     def _salida_programa(self, tarea, texto):
