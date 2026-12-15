@@ -4,6 +4,7 @@ segundo plano. Se registran en comandos.COMANDOS al importarse (ver comandos.py)
 Funcionan con el simulador y con ACE (backends.base.ConPosiciones).
 """
 
+from rich.markup import escape
 from rich.table import Table
 from rich.text import Text
 
@@ -177,7 +178,10 @@ def _jog(idle, args):
             pass
     titulo = b.estado_corto().split("  X")[0]
     idle.cubo.poner("trabajando")
-    n = Jog(b, titulo=titulo, real=real).correr()
+    panel = Jog(b, titulo=titulo, real=real)
+    n = panel.correr()
+    if panel.aviso:
+        idle.consola.print(f"[red]{escape(panel.aviso)}[/]")
     idle.cubo.poner("listo" if n else "normal")
     pose = getattr(b, "pose", None)
     juntas = getattr(b, "juntas", None)

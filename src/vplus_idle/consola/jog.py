@@ -77,6 +77,7 @@ class Jog:
         self.i_nivel = 0
         self.continuo_posible = hasattr(backend, "jog_mover")
         self.continuo = self.continuo_posible
+        self.aviso = ""            # por qué no hay jog continuo (queda fijo en el panel)
         self.en_hilo = en_hilo
         self.moviendo = False
         self.movimientos = 0
@@ -162,6 +163,8 @@ class Jog:
         else:
             p.append((f"class:{self.mensaje[0]}" if self.mensaje[0] else "class:ayuda", self.mensaje[1]))
         p.append(("", "\n"))
+        if self.aviso:
+            p += [("class:error", f"  {self.aviso}"), ("", "\n")]
         if self.articular:
             ayuda = [(f"1-{self.n_juntas}", "articulación"), ("↑/↓", "mover"), ("←/→", "otra articulación")]
         else:
@@ -217,6 +220,9 @@ class Jog:
                 self.soltar()
                 self.continuo = not self.continuo
                 self.i_nivel = 0
+                if self.continuo:
+                    self.aviso = ""
+                    self._usado = False         # reintenta desde cero
                 self.mensaje = ("", "Continuo: mantén la tecla para mover." if self.continuo
                                 else "Pasos: cada pulsación es un movimiento corto.")
 
@@ -285,10 +291,10 @@ class Jog:
                             self.backend.jog_terminar()
                         except Exception:  # noqa: BLE001
                             pass
-                        self.continuo_posible = self.continuo = False
+                        self.continuo = False
                         self.i_nivel = 0
-                        self.mensaje = ("error", f"Jog continuo no disponible ({_primera_linea(e)}). "
-                                                 "Sigo en modo pasos.")
+                        self.aviso = f"Jog continuo no disponible: {_motivo(e)}"
+                        self.mensaje = ("", "Sigo en modo pasos. M reintenta el continuo.")
             elif self._en_jog:
                 self.tecla = None
                 self._detener()
@@ -371,6 +377,11 @@ class Jog:
             if self._usado:
                 self._usado = False
                 self.backend.jog_terminar()
+
+
+def _motivo(e) -> str:
+    """El error completo en una línea, para diagnosticar."""
+    return " ".join(str(e).split())[:300] or type(e).__name__
 
 
 def _primera_linea(e) -> str:

@@ -269,10 +269,18 @@ def test_jog_continuo_no_disponible_pasa_a_pasos():
     j = panel(b)
     j.pulsar("dx", 1, ahora=0.0)
     j.tick(ahora=0.01)
-    assert not j.continuo and not j.continuo_posible
-    assert "Sigo en modo pasos" in j.mensaje[1]
+    assert not j.continuo and "Sigo en modo pasos" in j.mensaje[1]
+    assert j.aviso == "Jog continuo no disponible: Jog: not supported"
     j.pulsar("dx", 1)                       # ahora es un paso de 1 mm
     assert b.llamadas == [("terminar",), ("paso", {"dx": 1})]   # devolvió el robot y siguió en pasos
+    j.mensaje = ("ok", "J1 -5")             # el aviso no se borra al mover
+    assert ("class:error", "  " + j.aviso) in j._dibujar()
+    b.falla = None
+    j.continuo_posible and setattr(j, "continuo", True)
+    j.aviso, j._usado = "", False           # lo que hace M: reintentar
+    j.pulsar("dx", 1, ahora=1.0)
+    j.tick(ahora=1.01)
+    assert b.llamadas[-1][0] == "mover"
 
 
 def test_jog_continuo_error_de_potencia_no_cambia_de_modo():
@@ -323,7 +331,7 @@ def test_jog_panel_devuelve_el_robot_si_el_continuo_falla(backend_ace, robot_fal
     j = panel(backend_ace)
     j.pulsar("dx", 1, ahora=0.0)
     j.tick(ahora=0.01)
-    assert not j.continuo and "Robot power off" in j.mensaje[1]
+    assert not j.continuo and "Robot power off" in j.aviso
 
 
 def test_programa_idle_jog_es_valido():
