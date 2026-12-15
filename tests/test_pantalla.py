@@ -67,3 +67,21 @@ def test_robot_y_salir(pantalla):
     escribir("/salir\r")
     time.sleep(0.3)
     assert not idle.pantalla.app.is_running
+
+
+def test_ancho_del_panel_lateral():
+    from vplus_idle.consola.pantalla import ancho_lateral
+    assert ancho_lateral(80) == 0          # angosta: sin panel
+    assert ancho_lateral(100) == 34        # nunca menos de 34
+    assert ancho_lateral(200) == 60        # 30 %
+
+
+def test_franja_arriba(pantalla):
+    idle, escribir = pantalla
+    p = idle.pantalla
+    # DummyOutput: 80 columnas y 40 filas, sin panel lateral
+    assert p.ancho_izquierda() == 80 and p._tamano_banda() == "grande"
+    franja = "".join(t for _, t in p._banda())
+    assert "Esperando un comando" in franja and "pensando" in franja
+    escribir("SPEED 30\r")
+    assert p.comando == "SPEED 30"

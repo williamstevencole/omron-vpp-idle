@@ -1,11 +1,19 @@
 """Pantalla completa de la consola: salida a la izquierda, panel del robot a la derecha.
 
     ┌──────────────────────────────────────┬──────────────────────┐
-    │ salida (lo que imprime la consola)   │ panel del robot      │
-    │ ...                                  │ (lateral.py)         │
-    │                                      │                      │
-    │ V+ ❯ _                               │                      │
+    │ franja: Cubo, qué pasa, luces        │ panel del robot      │
+    │──────────────────────────────────────│ (lateral.py)         │
+    │ salida (lo que imprime la consola)   │                      │
+    │ ...                                  │                      │
+    │ ╭──────────────────────────────────╮ │                      │
+    │ │ V+ ❯ _                           │ │                      │
+    │ ╰──────────────────────────────────╯ │                      │
+    │ Tab completa   ↑ historial   ...     │                      │
     └──────────────────────────────────────┴──────────────────────┘
+
+La izquierda ocupa ~70 % del ancho y el panel ~30 % (nunca menos de 34 columnas).
+Con menos de 90 columnas se esconde el panel; en una terminal baja la franja se
+achica (banda.py).
 
 Todo lo que la consola imprime con rich va a un búfer de líneas (ConsolaPantalla)
 y se dibuja en la parte izquierda. Cada línea que se escribe se procesa en un hilo
@@ -33,28 +41,46 @@ from prompt_toolkit.layout import (ConditionalContainer, Float, FloatContainer, 
                                    Window)
 from prompt_toolkit.layout.controls import BufferControl, FormattedTextControl, UIContent, UIControl
 from prompt_toolkit.layout.menus import CompletionsMenu
-from prompt_toolkit.layout.processors import AppendAutoSuggestion, BeforeInput
+from prompt_toolkit.layout.processors import AppendAutoSuggestion, BeforeInput, Processor, Transformation
 from prompt_toolkit.lexers import PygmentsLexer
 from prompt_toolkit.mouse_events import MouseEventType
 from prompt_toolkit.styles import Style, merge_styles
 from rich.console import Console, ConsoleDimensions
 
 from ..lenguaje import VPlusLexer
-from .estilos import ESTILO_PROMPT
-from .lateral import ANCHO_LATERAL, panel_lateral
+from . import banda
+from .estilos import ESTILO_PANTALLA, ESTILO_PROMPT
+from .lateral import panel_lateral
 from .selector import ESTILO_SELECTOR, Selector
 
 MAX_LINEAS = 5000          # historial de la salida
 ANCHO_MINIMO_LATERAL = 90  # con menos columnas se esconde el panel
-GIRO = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
+LATERAL_MINIMO = 34        # columnas del panel, como mínimo
+LATERAL_PARTE = 0.30       # parte del ancho para el panel
+MARGEN_IZQ, MARGEN_DER = 2, 1   # aire a los lados de la salida y del prompt
+MENU_ALTO = 8              # filas del menú de completado
+ATAJOS = "Tab completa   ↑ historial   PgUp PgDn desplaza   Ctrl+C detiene   Ctrl+D sale"
+PISTA_PROMPT = "Escribe V+, o / para ver los comandos"
 _PRIMER_PLANO = object()   # resultado de app.run(): hay que correr algo afuera
 
-ESTILO_PANTALLA = Style.from_dict({
-    "lateral": "bg:#16181f #c8c8c8",
-    "separador": "fg:#3a3f4b",
-    "ocupado": "#ffd75f",
-    "pista": "#6c7086 italic",
-})
+
+def ancho_lateral(columnas):
+    """Columnas del panel del robot: 30 % del ancho, al menos 34; 0 si no cabe."""
+    if columnas < ANCHO_MINIMO_LATERAL:
+        return 0
+    return max(LATERAL_MINIMO, int(columnas * LATERAL_PARTE))
+
+
+class _Pista(Processor):
+    """Texto gris dentro del prompt vacío, como el placeholder de la maqueta."""
+
+    def __init__(self, pantalla):
+        self.pantalla = pantalla
+
+    def apply_transformation(self, ti):
+        if ti.lineno == 0 and not ti.document.text and self.pantalla._pregunta is None:
+            return Transformation(ti.fragments + [("class:pista-prompt", PISTA_PROMPT)])
+        return Transformation(ti.fragments)
 
 
 class _Escritor(io.TextIOBase):
@@ -126,6 +152,7 @@ class Pantalla:
 
         # Lo que está corriendo en el hilo de trabajo
         self.ocupado = None        # texto de la línea que corre, o None
+        self.comando = None        # la última línea que escribió el usuario
         self.desde = 0.0
         self.salir = False
         # Lo que el hilo espera del usuario
@@ -142,32 +169,43 @@ class Pantalla:
             accept_handler=self._aceptar,
         )
         sin_dialogo = Condition(lambda: self._selector is None)
-        con_lateral = Condition(lambda: self._columnas() >= ANCHO_MINIMO_LATERAL)
+        con_lateral = Condition(lambda: ancho_lateral(self._columnas()) > 0)
         prompt = BufferControl(
             self.entrada,
             lexer=PygmentsLexer(VPlusLexer),
-            input_processors=[BeforeInput(self._prompt), AppendAutoSuggestion()],
+            input_processors=[BeforeInput(self._prompt), _Pista(self), AppendAutoSuggestion()],
         )
+
+        def con_margenes(contenido, estilo=""):
+            return VSplit([Window(width=MARGEN_IZQ), contenido, Window(width=MARGEN_DER)], style=estilo)
+
         izquierda = HSplit([
-            Window(_ControlSalida(self), wrap_lines=False),
-            ConditionalContainer(Window(FormattedTextControl(self._linea_ocupado), height=1),
-                                 Condition(lambda: self.ocupado is not None)),
-            ConditionalContainer(Window(prompt, height=1, dont_extend_height=True), sin_dialogo),
+            # La franja de arriba: no se desplaza con la salida
+            Window(FormattedTextControl(self._banda), height=lambda: self._alto_banda(),
+                   style=lambda: banda.fondo(self._estado_banda())),
+            Window(height=1, char="─", style=lambda: banda.estilo_linea(self._estado_banda())),
+            con_margenes(Window(_ControlSalida(self), wrap_lines=False)),
+            ConditionalContainer(con_margenes(self._marco(prompt)), sin_dialogo),
             ConditionalContainer(
-                Window(FormattedTextControl(lambda: self._selector[0].dibujar() if self._selector else []),
-                       dont_extend_height=True),
+                con_margenes(Window(FormattedTextControl(
+                    lambda: self._selector[0].dibujar() if self._selector else []), dont_extend_height=True)),
                 ~sin_dialogo),
-        ], padding=0)
+            con_margenes(Window(FormattedTextControl([("class:atajos", ATAJOS)]), height=1)),
+        ], padding=0, style="class:izquierda")
         cuerpo = VSplit([
             izquierda,
             ConditionalContainer(VSplit([
                 Window(width=1, char="│", style="class:separador"),
-                Window(FormattedTextControl(self._lateral), width=ANCHO_LATERAL, style="class:lateral"),
+                Window(FormattedTextControl(self._lateral), width=lambda: ancho_lateral(self._columnas()),
+                       style="class:lateral"),
             ]), con_lateral),
         ])
+        # El menú de completado va encima del recuadro del prompt (recuadro: 3 filas,
+        # atajos: 1), alineado con su borde izquierdo.
+        menu = CompletionsMenu(max_height=MENU_ALTO, scroll_offset=1)
         self.app = Application(
             layout=Layout(FloatContainer(cuerpo, floats=[
-                Float(xcursor=True, ycursor=True, content=CompletionsMenu(max_height=8, scroll_offset=1)),
+                Float(left=MARGEN_IZQ, bottom=4, content=menu),
             ]), focused_element=prompt),
             key_bindings=self._teclas(),
             style=merge_styles([ESTILO_PROMPT, ESTILO_SELECTOR, ESTILO_PANTALLA]),
@@ -185,11 +223,14 @@ class Pantalla:
         except Exception:  # noqa: BLE001 - todavía sin terminal
             return shutil.get_terminal_size().columns
 
-    def ancho_salida(self):
+    def ancho_izquierda(self):
+        """Columnas de la parte izquierda (franja, salida y prompt)."""
         columnas = self._columnas()
-        if columnas >= ANCHO_MINIMO_LATERAL:
-            columnas -= ANCHO_LATERAL + 1
-        return max(20, columnas - 1)
+        lateral = ancho_lateral(columnas)
+        return columnas - (lateral + 1 if lateral else 0)
+
+    def ancho_salida(self):
+        return max(20, self.ancho_izquierda() - MARGEN_IZQ - MARGEN_DER - 1)
 
     def agregar(self, texto):
         texto = texto.replace("\r\n", "\n").replace("\r", "")
@@ -243,15 +284,42 @@ class Pantalla:
             return [("class:cont", self._pregunta[0])]
         return [("class:prompt", "V+ ❯ ")]
 
-    def _linea_ocupado(self):
-        if self.ocupado is None:
-            return []
-        segundos = time.time() - self.desde
-        return [("class:ocupado", f"{GIRO[int(segundos * 8) % len(GIRO)]} {self.ocupado[:60]}  {segundos:4.1f} s"),
-                ("class:pista", "   Ctrl+C detiene")]
+    def _marco(self, prompt):
+        """El prompt dentro de un recuadro con esquinas redondeadas. El borde se aclara
+        mientras el menú de completado está abierto."""
+        def borde():
+            return "class:marco.activo" if self.entrada.complete_state else "class:marco"
+
+        def esquina(c):
+            return Window(width=1, height=1, char=c, style=borde)
+
+        return HSplit([
+            VSplit([esquina("╭"), Window(height=1, char="─", style=borde), esquina("╮")]),
+            VSplit([esquina("│"), Window(width=1), Window(prompt, height=1, dont_extend_height=True),
+                    Window(width=1), esquina("│")], style="class:entrada"),
+            VSplit([esquina("╰"), Window(height=1, char="─", style=borde), esquina("╯")]),
+        ])
+
+    def _estado_banda(self):
+        esperando = None
+        if self._pregunta is not None:
+            esperando = self._pregunta[0]
+        elif self._selector is not None:
+            esperando = self._selector[0].pregunta
+        segundos = time.time() - self.desde if self.ocupado is not None else 0.0
+        return banda.estado(self.idle, self.ocupado, self.comando, segundos, esperando)
+
+    def _tamano_banda(self):
+        return banda.tamano(self._alto(), self.ancho_izquierda())
+
+    def _alto_banda(self):
+        return banda.ALTO[self._tamano_banda()] - 1   # la línea inferior es otra ventana
+
+    def _banda(self):
+        return banda.dibujar(self.idle, self._estado_banda(), self.ancho_izquierda(), self._tamano_banda())
 
     def _lateral(self):
-        return panel_lateral(self.idle, self._columnas())
+        return panel_lateral(self.idle, ancho_lateral(self._columnas()))
 
     # -- teclado ---------------------------------------------------------------
     def _teclas(self):
@@ -336,7 +404,7 @@ class Pantalla:
         self.scroll = 0
         if not texto.strip():
             return False
-        self.ocupado = texto.strip()
+        self.ocupado = self.comando = texto.strip()
         self.desde = time.time()
         threading.Thread(target=self._trabajar, args=(texto,), daemon=True).start()
         return False        # al historial y se borra

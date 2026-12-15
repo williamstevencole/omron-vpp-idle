@@ -44,6 +44,7 @@ class IDLE:
         self.inicio = None  # comando / a correr después del banner (--ace / --real)
         self.interactivo = sys.stdin.isatty() if interactivo is None else interactivo
         self.pantalla = None
+        self.ultimo_error = None   # lo dice la franja de arriba mientras Cubo está en error
         if self.interactivo:
             from .pantalla import Pantalla   # importa prompt_toolkit solo si hace falta
             try:
@@ -80,6 +81,7 @@ class IDLE:
         if resultado.ok:
             self.en_vivo(self.con_cubo(resultado.texto, "listo", "bold green", brazos="arriba"))
         else:
+            self.ultimo_error = resultado.texto
             self.en_vivo(self.con_cubo(resultado.texto, "error", "bold red"))
 
     # -- presentación --------------------------------------------------------
@@ -137,6 +139,13 @@ class IDLE:
         info.append("Modo actual: ", style="dim")
         info.append("SIMULADOR", style="bold green")
 
+        if self.pantalla:   # Cubo ya está en la franja de arriba: aquí solo el texto
+            self.consola.print(info)
+            self.consola.print("\n[dim]Prueba:[/] ENABLE POWER · HERE p1 · SET p2 = TRANS(100,450,200,0,180,0) · "
+                               "DO MOVE p2 · /ayuda\n")
+            self.cubo.poner("normal")
+            return
+
         def panel(**dibujo):
             cuerpo = Table.grid(padding=(0, 3))
             cuerpo.add_column()
@@ -177,6 +186,7 @@ class IDLE:
         return PINZA.get(palabras[0]) if palabras else None
 
     def mostrar_error(self, msg):
+        self.ultimo_error = msg
         self.consola.print(self.con_cubo(msg, "error", "bold red"))
 
     def uso(self, texto):
