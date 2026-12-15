@@ -25,6 +25,7 @@ omron-vpp-idle/
 │       │   ├── comandos.py   Los comandos / (registro con decorador)
 │       │   ├── ejecucion.py  Correr V+ en un hilo, animación y Ctrl+C
 │       │   ├── completado.py Autocompletado
+│       │   ├── selector.py   Menú de opciones con flechas (Sí / No, a qué conectarse)
 │       │   └── estilos.py    Colores del prompt
 │       ├── editor/           Editor de programas a pantalla completa (/programa)
 │       ├── backends/         A quién se mandan las líneas de V+

@@ -29,6 +29,7 @@ from ..mascota import Cubo
 from . import ejecucion
 from .comandos import ejecutar_comando
 from .completado import CompletadorVPlus
+from .selector import Opcion, Selector
 from .estilos import ESTILO_PROMPT
 
 HISTORIAL = Path.home() / ".vplus_idle_history"
@@ -175,17 +176,47 @@ class IDLE:
         if not (getattr(self.backend, "real", False) and partes and partes[0].upper() == "EXECUTE"):
             return True
         vel = self.backend.velocidad
-        texto = (f"Vas a ejecutar {partes[1] if len(partes) > 1 else ''} en el ROBOT REAL"
-                 f"{f' (velocidad del monitor {vel:g}%)' if vel is not None else ''}. Escribe 'si': ")
-        if self.preguntar(texto).strip().lower() in ("si", "sí"):
+        texto = (f"¿Ejecutar {partes[1] if len(partes) > 1 else ''} en el ROBOT REAL"
+                 f"{f' (velocidad del monitor {vel:g}%)' if vel is not None else ''}?")
+        if self.confirmar(texto, "el programa entero se ejecuta en el robot"):
             return True
         self.consola.print("[dim]Cancelado.[/]")
         return False
 
     def preguntar(self, texto):
+        """Pregunta abierta (una IP, un nombre): se escribe la respuesta."""
         if self.sesion:
             return self.sesion.prompt(texto)
         return input(texto)
+
+    def elegir(self, pregunta, opciones, inicial=0):
+        """Elegir una opción con las flechas y Enter. Devuelve su valor, o None si se canceló.
+
+        opciones: lista de Opcion(valor, etiqueta, descripcion). Sin terminal interactiva
+        (pruebas, tubería) se muestra la lista numerada y se escribe el número o la etiqueta."""
+        if self.sesion:
+            valor = Selector(pregunta, opciones, inicial).correr()
+            elegida = next((o for o in opciones if o.valor == valor), None)
+            self.consola.print(Text.assemble((pregunta, "bold"), " ",
+                                             (f"› {elegida.etiqueta}", "bold cyan") if elegida
+                                             else ("› cancelado", "dim")))
+            return valor
+        for i, o in enumerate(opciones, 1):
+            self.consola.print(f"  {i}. {o.etiqueta}" + (f"   [dim]{o.descripcion}[/]" if o.descripcion else ""))
+        numeros = " o ".join(str(i) for i in range(1, len(opciones) + 1))
+        respuesta = self.preguntar(f"{pregunta} Elige {numeros} (Enter cancela): ").strip().lower()
+        if respuesta.isdigit() and 1 <= int(respuesta) <= len(opciones):
+            return opciones[int(respuesta) - 1].valor
+        sin_tilde = respuesta.replace("í", "i").replace("á", "a").replace("ó", "o")
+        for o in opciones:
+            if sin_tilde in (o.valor.lower(), o.etiqueta.lower().replace("í", "i").replace("á", "a")):
+                return o.valor
+        return None
+
+    def confirmar(self, pregunta, detalle_si="", detalle_no=""):
+        """Sí / No con las flechas. El cursor empieza en No: confirmar es un paso a propósito."""
+        return self.elegir(pregunta, [Opcion("si", "Sí", detalle_si),
+                                      Opcion("no", "No", detalle_no or "cancelar")], inicial=1) == "si"
 
     def leer_programa(self, primera: str) -> str:
         """Lee líneas hasta .END para definir un programa completo."""

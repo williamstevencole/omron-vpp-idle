@@ -1,0 +1,106 @@
+"""Selector de opciones con flechas: ↑/↓ para moverse y Enter para elegir.
+
+Uso:
+    valor = Selector("¿Conectar al robot real?", [
+        Opcion("si", "Sí", "el robot se va a mover"),
+        Opcion("no", "No"),
+    ], inicial=1).correr()          # -> "si", "no" o None si se canceló (Esc / Ctrl+C)
+
+También se puede elegir con el número de la opción (1, 2, ...), que elige de una vez.
+No ocupa la pantalla completa: se dibuja debajo del prompt y se borra al terminar.
+"""
+
+from dataclasses import dataclass
+
+from prompt_toolkit.application import Application
+from prompt_toolkit.key_binding import KeyBindings
+from prompt_toolkit.layout import HSplit, Layout, Window
+from prompt_toolkit.layout.controls import FormattedTextControl
+from prompt_toolkit.styles import Style
+
+ESTILO_SELECTOR = Style.from_dict({
+    "pregunta": "bold",
+    "cursor": "#5fd7ff bold",
+    "elegida": "#5fd7ff bold",
+    "numero": "#6c7086",
+    "opcion": "",
+    "descripcion": "#6c7086",
+    "ayuda": "#6c7086 italic",
+})
+
+
+@dataclass
+class Opcion:
+    valor: str
+    etiqueta: str
+    descripcion: str = ""
+
+
+class Selector:
+    def __init__(self, pregunta, opciones, inicial=0, input=None, output=None):
+        if not opciones:
+            raise ValueError("El selector necesita al menos una opción")
+        self.pregunta = pregunta
+        self.opciones = list(opciones)
+        self.indice = max(0, min(inicial, len(self.opciones) - 1))
+        self.app = Application(
+            layout=Layout(HSplit([
+                Window(FormattedTextControl(self._dibujar, show_cursor=False), dont_extend_height=True),
+            ])),
+            key_bindings=self._teclas(),
+            style=ESTILO_SELECTOR,
+            full_screen=False,
+            erase_when_done=True,
+            input=input,
+            output=output,
+        )
+
+    def _dibujar(self):
+        partes = [("class:pregunta", f"{self.pregunta}\n")]
+        ancho = max(len(o.etiqueta) for o in self.opciones)
+        for i, o in enumerate(self.opciones):
+            actual = i == self.indice
+            partes.append(("class:cursor", " ❯ " if actual else "   "))
+            partes.append(("class:numero", f"{i + 1}. "))
+            partes.append(("class:elegida" if actual else "class:opcion", o.etiqueta.ljust(ancho)))
+            if o.descripcion:
+                partes.append(("class:descripcion", f"   {o.descripcion}"))
+            partes.append(("", "\n"))
+        partes.append(("class:ayuda", " ↑↓ mover · Enter elegir · Esc cancelar"))
+        return partes
+
+    def _teclas(self):
+        kb = KeyBindings()
+
+        @kb.add("up")
+        @kb.add("k")
+        @kb.add("s-tab")
+        def _arriba(event):
+            self.indice = (self.indice - 1) % len(self.opciones)
+
+        @kb.add("down")
+        @kb.add("j")
+        @kb.add("tab")
+        def _abajo(event):
+            self.indice = (self.indice + 1) % len(self.opciones)
+
+        @kb.add("enter")
+        def _elegir(event):
+            event.app.exit(result=self.opciones[self.indice].valor)
+
+        @kb.add("escape", eager=True)
+        @kb.add("c-c")
+        @kb.add("c-d")
+        def _cancelar(event):
+            event.app.exit(result=None)
+
+        for n in range(1, min(len(self.opciones), 9) + 1):
+            @kb.add(str(n))
+            def _numero(event, i=n - 1):
+                self.indice = i
+                event.app.exit(result=self.opciones[i].valor)
+
+        return kb
+
+    def correr(self):
+        return self.app.run()

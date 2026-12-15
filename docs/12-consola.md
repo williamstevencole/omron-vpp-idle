@@ -22,6 +22,28 @@ Qué hace falta según a qué te conectes:
 | Simulación: emulador de ACE | Sí | **Sí**, en modo emulación online (la barra amarilla). Sin proyecto online no hay controlador |
 | Robot real | **Sí**: la conexión usa su DLL `Ace.Communication.dll` | No |
 
+## Preguntas
+
+Cuando la consola necesita una decisión (a qué conectarse, confirmar algo en el robot real) muestra las opciones y se elige con las flechas, como en un menú:
+
+```
+¿Poner el ROBOT REAL al 50%?
+   1. Sí   más de 30 %
+ ❯ 2. No   cancelar
+ ↑↓ mover · Enter elegir · Esc cancelar
+```
+
+| Tecla | Acción |
+|---|---|
+| `↑` / `↓` (o `Tab`) | Mover el cursor |
+| `Enter` | Elegir la opción marcada |
+| `1`, `2`... | Elegir esa opción de una vez |
+| `Esc` / `Ctrl+C` | Cancelar |
+
+En las preguntas de sí o no el cursor empieza en **No**, así que confirmar siempre es un paso a propósito. Al elegir, el menú se borra y queda una línea con la respuesta (`¿Poner el ROBOT REAL al 50%? › Sí`). Lo que no es una elección, como la IP, se sigue escribiendo.
+
+Sin terminal interactiva (por ejemplo, con los comandos por una tubería) se muestra la lista numerada y se escribe el número o la opción (`1`, `si`, `no`).
+
 ## Dos tipos de líneas
 
 - Lo que **empieza con `/`** lo atiende la consola: conectarse, ver el estado, parar...
@@ -65,7 +87,7 @@ Con un robot real la consola es más cuidadosa que con el emulador:
 
 | Situación | Emulador | Robot real |
 |---|---|---|
-| Al conectar | Toma el robot | Pide escribir `si`; revisa la tarea 0 y, si hay un programa (por ejemplo, uno de producción pausado), **pregunta antes de sacarlo** con `KILL 0` |
+| Al conectar | Toma el robot | Pide confirmar; revisa la tarea 0 y, si hay un programa (por ejemplo, uno de producción pausado), **pregunta antes de sacarlo** con `KILL 0` |
 | Velocidad inicial | La que tenga | **10 %**. La velocidad del monitor multiplica la de los programas: un `SPEED 20` queda en 2 % |
 | `/velocidad` más de 30 % | Sin preguntar | Pide confirmar |
 | `Ctrl+C` mientras algo corre | `ABORT 0` (para al terminar el movimiento) | **`PANIC`** (para de inmediato, sin apagar la potencia) |

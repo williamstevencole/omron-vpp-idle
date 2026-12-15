@@ -202,8 +202,8 @@ def conectar_real(idle, responde, *extra):
 def test_conectar_pregunta_y_elige_simulacion(idle, responde, robot_falso, con_emulador):
     preguntas = responde("1")
     ejecutar_comando(idle, "/conectar")
-    assert "¿A qué te quieres conectar?" in salida(idle)
-    assert "Elige 1 o 2" in preguntas[0]
+    assert "¿A qué te quieres conectar?" in preguntas[0] and "Elige 1 o 2" in preguntas[0]
+    assert "Simulación" in salida(idle) and "Robot real" in salida(idle)
     assert idle.cubo.conexion == "emulador" and robot_falso[0].port_offset == 1020
 
 
@@ -290,3 +290,8 @@ def test_real_execute_pide_confirmar(idle, responde, robot_falso):
     assert idle.confirmar_en_real("EXECUTE pick") is False
     assert idle.confirmar_en_real("EXECUTE pick") is True
     assert idle.confirmar_en_real("WHERE") is True   # no pregunta (la cola ya está vacía)
+
+
+def test_confirmar_sin_terminal_acepta_numero_o_texto(idle, responde):
+    responde("1", "sí", "Si", "2", "no", "", "quizas")
+    assert [idle.confirmar("¿Seguro?") for _ in range(7)] == [True, True, True, False, False, False, False]

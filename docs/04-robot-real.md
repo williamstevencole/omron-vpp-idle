@@ -36,12 +36,16 @@ Hace falta **ACE instalado** en la PC (la conexión usa su DLL), pero no abierto
 .\.venv\Scripts\vplus-idle.exe
 V+ ❯ /conectar
 ¿A qué te quieres conectar?
-1  Simulación  ...
-2  Robot real  ...
-Elige 1 o 2 (Enter cancela): 2
+   1. Simulación   emulador de ACE: ...
+ ❯ 2. Robot real   controlador en la red: ...
+ ↑↓ mover · Enter elegir · Esc cancelar
 IP del controlador: 192.168.0.10
-Escribe 'si' para conectar al robot real: si
+¿Conectar al robot real en 192.168.0.10?
+   1. Sí   arranca al 10 % de velocidad
+ ❯ 2. No   cancelar
 ```
+
+Las opciones se eligen con **↑/↓ y Enter** (o con su número). En las preguntas de sí o no el cursor empieza en **No**: un Enter sin mirar cancela.
 
 O directo: `vplus-idle --real 192.168.0.10`, o `/conectar real 192.168.0.10` dentro de la consola.
 

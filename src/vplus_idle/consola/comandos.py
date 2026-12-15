@@ -26,6 +26,7 @@ from omron_ace.vplus import ESTADOS_ROBOT
 
 from ..backends import BackendAce, Simulador
 from ..editor import Editor
+from .selector import Opcion
 
 
 @dataclass
@@ -149,15 +150,10 @@ def _conectar(idle, args):
 
 
 def _elegir_tipo(idle):
-    t = Table.grid(padding=(0, 2))
-    t.add_row(Text("1", style="bold cyan"), Text("Simulación", style="bold"),
-              Text("Emulador de ACE: ACE abierto con un proyecto en emulación online", style="dim"))
-    t.add_row(Text("2", style="bold yellow"), Text("Robot real", style="bold"),
-              Text("Controlador en la red: pide la IP; ACE instalado, no hace falta abrirlo", style="dim"))
-    idle.consola.print(Text("¿A qué te quieres conectar?", style="bold"))
-    idle.consola.print(t)
-    respuesta = idle.preguntar("Elige 1 o 2 (Enter cancela): ").strip().lower()
-    return {"1": "emulador", "2": "real"}.get(respuesta, respuesta or None)
+    return idle.elegir("¿A qué te quieres conectar?", [
+        Opcion("emulador", "Simulación", "emulador de ACE: ACE abierto con un proyecto en emulación online"),
+        Opcion("real", "Robot real", "controlador en la red: pide la IP; ACE instalado, no hace falta abrirlo"),
+    ])
 
 
 def _sin_ace_instalado(idle):
@@ -210,7 +206,7 @@ def _conectar_real(idle, args):
 
     idle.consola.print("[bold yellow]ATENCIÓN:[/] el robot se va a mover físicamente. Verifica el "
                        "área de trabajo y ten el paro de emergencia a la mano.")
-    if not _confirmar(idle, "Escribe 'si' para conectar al robot real: "):
+    if not idle.confirmar(f"¿Conectar al robot real en {ip}?", "arranca al 10 % de velocidad"):
         idle.consola.print("[dim]Conexión cancelada.[/]")
         return
 
@@ -225,7 +221,8 @@ def _conectar_real(idle, args):
             idle.consola.print(f"[yellow]La tarea 0 tiene el programa [bold]{programa}[/bold] ({estado}). "
                                "Para usar la consola hay que sacarlo (KILL 0); si estaba pausado a "
                                "propósito, se pierde dónde iba.[/]")
-            descartar = _confirmar(idle, f"Escribe 'si' para sacar {programa} de la tarea 0: ")
+            descartar = idle.confirmar(f"¿Sacar {programa} de la tarea 0?", "KILL 0 y tomar el robot",
+                                       "cancelar la conexión")
             if not descartar:
                 raise VPlusError(f"Conexión cancelada: {programa} sigue en la tarea 0.")
         idle.con_espera("Tomando el robot...", lambda: nuevo.tomar_robot(descartar_detenido=descartar))
@@ -236,10 +233,6 @@ def _conectar_real(idle, args):
     idle.cambiar_backend(nuevo, "real")
     idle.consola.print(idle.con_cubo(f"Conectado al ROBOT REAL en {nuevo.nombre} (velocidad {VELOCIDAD_REAL}%)\n"
                                      f"{nuevo.estado_corto()}", "listo", "bold green"))
-
-
-def _confirmar(idle, texto):
-    return idle.preguntar(texto).strip().lower() in ("si", "sí")
 
 
 @comando("/desconectar", "Cierra la conexión y vuelve al simulador", "/sim")
@@ -301,8 +294,8 @@ def _velocidad(idle, args):
         return
     if isinstance(idle.backend, BackendAce):
         pct = int(args[0])
-        if idle.backend.real and pct > VELOCIDAD_REAL_SIN_CONFIRMAR and not _confirmar(
-                idle, f"{pct}% en el ROBOT REAL. Escribe 'si' para confirmar: "):
+        if idle.backend.real and pct > VELOCIDAD_REAL_SIN_CONFIRMAR and not idle.confirmar(
+                f"¿Poner el ROBOT REAL al {pct}%?", f"más de {VELOCIDAD_REAL_SIN_CONFIRMAR} %"):
             idle.consola.print("[dim]Velocidad sin cambios.[/]")
             return
         idle.backend.poner_velocidad(pct)
@@ -358,9 +351,9 @@ def _programa(idle, args):
         return
 
     nombre = args[0]
-    if getattr(b, "real", False) and not _confirmar(
-            idle, "Lo que guardes irá a la memoria del ROBOT REAL (se pierde al reiniciarlo si no se "
-                  "guarda en su disco). Escribe 'si' para abrir el editor: "):
+    if getattr(b, "real", False) and not idle.confirmar(
+            "¿Abrir el editor? Lo que guardes irá a la memoria del ROBOT REAL",
+            "se pierde al reiniciarlo si no se guarda en su disco"):
         return
     modulos = idle.con_espera("Leyendo los programas...", b.modulos)
     modulo_actual = next((m for m, progs in modulos.items() if nombre.lower() in (p.lower() for p in progs)), None)
@@ -425,8 +418,8 @@ def _cargar(idle, args):
     if not bloques:
         idle.mostrar_error("No encontré bloques .PROGRAM ... .END en el archivo.")
         return
-    if getattr(idle.backend, "real", False) and not _confirmar(
-            idle, f"Se van a cargar {len(bloques)} programa(s) en el ROBOT REAL. Escribe 'si' para seguir: "):
+    if getattr(idle.backend, "real", False) and not idle.confirmar(
+            f"¿Cargar {len(bloques)} programa(s) en el ROBOT REAL?"):
         return
     # Con ACE, todos los programas del archivo van a un módulo con el nombre del archivo
     modulo = ruta.stem if isinstance(idle.backend, BackendAce) else None
