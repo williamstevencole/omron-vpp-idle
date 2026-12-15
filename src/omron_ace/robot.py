@@ -21,6 +21,7 @@ clr.AddReference("Ace.Communication")
 from Ace.Communication.Services.Link import ActiveVLink  # noqa: E402
 
 from .errores import VPlusError  # noqa: E402,F401 - se reexporta para quien importe de aqui
+from .posiciones import leer_listl  # noqa: E402
 from .programas import leer_mdirectory, lineas_con_error, nombre_del_programa, nombre_sin_firma  # noqa: E402
 from .vplus import motivos_inrange, programa_en_tarea  # noqa: E402
 
@@ -145,6 +146,43 @@ class AceRobot:
     def speed(self, percent):
         """Velocidad del monitor (1-100 %)."""
         self.command(f"speed {percent}")
+
+    # --- posiciones guardadas -----------------------------------------------
+    def locations(self):
+        """Las variables de ubicacion globales (LISTL), como omron_ace.posiciones.Posicion."""
+        return leer_listl(self.command("listl"))
+
+    def here(self, name):
+        """Guarda la posicion actual en la variable name (HERE). Con DO: el comando
+        de monitor HERE pide confirmar cambios y dejaria la conexion esperando."""
+        self.do(f"here {name}")
+
+    def set_location(self, name, x, y, z, yaw=0.0, pitch=180.0, roll=180.0):
+        """Define name = TRANS(...) sin mover el robot."""
+        self.do(f"set {name} = trans({x},{y},{z},{yaw},{pitch},{roll})")
+
+    def location_in_range(self, name):
+        """Como in_range(), para una variable de ubicacion: lista de motivos; vacia = alcanzable."""
+        return motivos_inrange(int(self.eval(f"inrange({name})")))
+
+    # --- programas en ejecucion ---------------------------------------------
+    def execute(self, program, task=0):
+        """Arranca un programa (EXECUTE) y regresa sin esperar. Lanza VPlusError si no arranca."""
+        out = self.command(f"execute {task} {program}" if task else f"execute {program}")
+        if out.lstrip().startswith("*"):
+            raise VPlusError(f"EXECUTE {program}: {out.strip()}")
+        return out
+
+    def task_running(self, task=0):
+        """True mientras la tarea ejecuta un programa (TASK(1,t) distinto de 0)."""
+        return self.eval(f"task(1,{task})") != 0
+
+    def last_error(self, task=0):
+        """(codigo, mensaje) del ultimo error de la tarea, o None si no hubo."""
+        code = int(self.eval(f"error({task})"))
+        if code >= 0:
+            return None
+        return code, self._net("GetErrorString", self.link.GetErrorString, code)
 
     # --- programas y modulos V+ ---------------------------------------------
     def _net(self, accion, funcion, *args):
