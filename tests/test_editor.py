@@ -63,3 +63,57 @@ def test_enter_mantiene_la_sangria():
                         input=entrada, output=DummyOutput())
         editor.correr()
     assert guardados[0][2] == "    OPENI"
+
+
+# -- mensajes y aspecto --------------------------------------------------------
+
+def texto_de(fragmentos):
+    return "".join(t for _, t, *_ in fragmentos)
+
+
+def test_error_con_motivo_lo_dice_en_la_barra():
+    editor, _ = correr(CTRL_S + CTRL_Q, lambda l: [(2, "falta la coma antes de 50")])
+    assert editor.errores == [2]
+    assert editor.mensaje == "Error de sintaxis en la línea 2: falta la coma antes de 50"
+    assert editor.estilo_mensaje == "barra.aviso"
+
+
+def test_error_sin_motivo_muestra_el_codigo_de_la_linea():
+    editor, _ = correr(CTRL_S + CTRL_Q, lambda l: [2])
+    assert editor.mensaje == "Error de sintaxis en la línea 2: «MOVE p1»"
+
+
+def test_varios_errores_y_ctrl_e_dice_cual():
+    lineas = [".PROGRAM pick()", "    MOVE p1", "    APPRO p1 50", ".END"]
+    editor, _ = correr(CTRL_S + CTRL_E + CTRL_E + CTRL_Q, lambda l: [3, (2, "sin motivo claro")], lineas)
+    assert editor.errores == [2, 3]
+    assert editor.texto.document.cursor_position_row == 2  # 1.ª vez a la línea 2, 2.ª a la 3
+    assert editor.mensaje == "Línea 3 (2 de 2): «APPRO p1 50»"
+
+
+def test_excepcion_con_numero_de_linea():
+    def falla(lineas):
+        raise SyntaxError("Falta .END al final del programa", ("", 3, 0, ""))
+
+    editor, _ = correr(CTRL_S + CTRL_Q, falla)
+    assert editor.mensaje == "No se guardó (línea 3): Falta .END al final del programa"
+    assert editor.estilo_mensaje == "barra.error"
+
+
+def test_pestana_barra_y_atajos():
+    from vplus_idle.editor import vista
+
+    editor, _ = correr("x" + CTRL_Q + CTRL_Q, lambda l: [])
+    assert texto_de(vista.pestana(editor)) == " pick ●   prueba"
+    barra = texto_de(vista.barra(editor))
+    assert barra.startswith("  línea 1, col 2   ● sin guardar   Hay cambios sin guardar")
+    assert vista.estilo_barra(editor) == "class:banda-barra.aviso"
+    assert texto_de(vista.atajos()).startswith(" Ctrl+S guardar   Ctrl+Q salir")
+
+
+def test_guardado_pinta_la_barra_de_verde():
+    from vplus_idle.editor import vista
+
+    editor, _ = correr(CTRL_S + CTRL_Q, lambda l: [])
+    assert "✓ guardado" in texto_de(vista.barra(editor))
+    assert editor.mensaje == "Guardado en prueba" and vista.estilo_barra(editor) == "class:banda-barra.ok"

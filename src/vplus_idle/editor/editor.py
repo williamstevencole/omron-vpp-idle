@@ -3,48 +3,28 @@
 Uso:
     resultado = Editor("pick", lineas, guardar=funcion, destino="ACE · módulo pick").correr()
 
-guardar(lineas) -> lista de números de línea con error (vacía si todo bien).
+guardar(lineas) -> las líneas con error (vacío si todo bien). Cada una puede ser un
+número de línea (desde 1) o un par (número, motivo) si se sabe por qué falló.
 Si guardar lanza una excepción, su mensaje se muestra y el texto no se pierde.
 El editor no sabe nada de ACE: quien lo abre decide qué significa guardar.
+El aspecto (colores, margen, barras) está en vista.py.
 """
 
 from dataclasses import dataclass
 
 from prompt_toolkit.application import Application
 from prompt_toolkit.completion import WordCompleter
-from prompt_toolkit.formatted_text import HTML, to_formatted_text
 from prompt_toolkit.key_binding import KeyBindings
-from prompt_toolkit.layout import Float, FloatContainer, HSplit, Layout, Window
+from prompt_toolkit.layout import Float, FloatContainer, HSplit, Layout, VSplit, Window
 from prompt_toolkit.layout.controls import FormattedTextControl
+from prompt_toolkit.layout.margins import ScrollbarMargin
 from prompt_toolkit.layout.menus import CompletionsMenu
-from prompt_toolkit.layout.processors import Processor, Transformation
 from prompt_toolkit.lexers import PygmentsLexer
-from prompt_toolkit.styles import Style, merge_styles
-from prompt_toolkit.widgets import Frame, TextArea
+from prompt_toolkit.widgets import TextArea
 
-from ..consola.estilos import ESTILO_PROMPT
 from ..lenguaje import TODAS, VPlusLexer
-
-ATAJOS = [
-    ("Ctrl+S", "guardar"),
-    ("Ctrl+Q", "salir"),
-    ("Ctrl+Z", "deshacer"),
-    ("Ctrl+Y", "rehacer"),
-    ("Ctrl+E", "ir al error"),
-    ("Tab", "completar / sangría"),
-]
-
-ESTILO_EDITOR = Style.from_dict({
-    "frame.border": "#5f87af",
-    "frame.label": "bold #5fd7ff",
-    "linea-error": "bg:#5f0000",
-    "barra": "bg:#1f2430 #c8c8c8",
-    "barra.ok": "bg:#1f2430 #87ff87 bold",
-    "barra.error": "bg:#1f2430 #ff5f5f bold",
-    "barra.aviso": "bg:#1f2430 #ffd75f bold",
-    "atajos": "bg:#2a3040 #8a93a6",
-    "atajos.tecla": "bg:#2a3040 #ffffff bold",
-})
+from . import vista
+from .vista import ESTILO_EDITOR
 
 SANGRIA = "    "
 
@@ -55,25 +35,28 @@ class ResultadoEditor:
     lineas: list          # el texto al salir
 
 
-class _MarcarErrores(Processor):
-    """Pinta de rojo las líneas que el controlador marcó con error."""
-
-    def __init__(self, editor):
-        self.editor = editor
-
-    def apply_transformation(self, ti):
-        if ti.lineno + 1 in self.editor.errores:
-            return Transformation([("class:linea-error " + estilo, texto) for estilo, texto, *_ in ti.fragments])
-        return Transformation(ti.fragments)
+def _separar_errores(errores):
+    """[8, (12, "falta la coma")] -> ([8, 12], {12: "falta la coma"})."""
+    numeros, motivos = [], {}
+    for e in errores or []:
+        if isinstance(e, (tuple, list)):
+            n, motivo = int(e[0]), (str(e[1]).strip() if len(e) > 1 and e[1] else "")
+            if motivo:
+                motivos[n] = motivo
+        else:
+            n = int(e)
+        if n not in numeros:
+            numeros.append(n)
+    return sorted(numeros), motivos
 
 
 class Editor:
     def __init__(self, titulo, lineas, guardar, destino="", cubo=None, input=None, output=None):
         self.titulo, self.destino, self.cubo = titulo, destino, cubo
         self.guardar_fn = guardar
-        self.errores = []
+        self.errores, self.motivos = [], {}
         self.guardado_alguna_vez = False
-        self.mensaje, self.estilo_mensaje = "Ctrl+S guarda · Ctrl+Q sale", "barra"
+        self.mensaje, self.estilo_mensaje = "", "barra"
         self._confirmar_salida = False
 
         self.texto = TextArea(
@@ -81,26 +64,35 @@ class Editor:
             lexer=PygmentsLexer(VPlusLexer),
             completer=WordCompleter(TODAS, ignore_case=True, match_middle=False),
             complete_while_typing=True,
-            line_numbers=True,
-            scrollbar=True,
             focus_on_click=True,
-            input_processors=[_MarcarErrores(self)],
+            style="class:editor.codigo",
+            input_processors=[vista.MarcarErrores(self)],
         )
+        self.texto.window.left_margins = [vista.MargenConErrores(self)]
+        self.texto.window.right_margins = [ScrollbarMargin(display_arrows=False)]
         self._guardado = self.texto.text
         self.texto.buffer.on_text_changed += lambda _: self._al_cambiar()
 
+        def linea(obtener, estilo=""):
+            return Window(FormattedTextControl(obtener), height=1, style=estilo)
+
+        pantalla = HSplit([
+            Window(height=1),
+            linea(lambda: vista.pestana(self)),
+            self.texto,
+            linea(lambda: vista.barra(self), lambda: vista.estilo_barra(self)),
+            Window(height=1),
+            linea(vista.atajos),
+        ])
+        margen = lambda: Window(width=2)  # noqa: E731
         cuerpo = FloatContainer(
-            content=Frame(self.texto, title=lambda: f" {self.titulo} "),
+            content=VSplit([margen(), pantalla, margen()]),
             floats=[Float(xcursor=True, ycursor=True, content=CompletionsMenu(max_height=8))],
         )
         self.app = Application(
-            layout=Layout(HSplit([
-                cuerpo,
-                Window(FormattedTextControl(self._barra), height=1, style="class:barra"),
-                Window(FormattedTextControl(self._atajos), height=1, style="class:atajos"),
-            ]), focused_element=self.texto),
+            layout=Layout(HSplit([cuerpo], style="class:editor"), focused_element=self.texto),
             key_bindings=self._teclas(),
-            style=merge_styles([ESTILO_PROMPT, ESTILO_EDITOR]),
+            style=ESTILO_EDITOR,
             full_screen=True,
             mouse_support=True,
             input=input,
@@ -115,45 +107,42 @@ class Editor:
     def _al_cambiar(self):
         self._confirmar_salida = False
         if self.errores:  # el texto cambió: las marcas pueden no corresponder
-            self.errores = []
+            self.errores, self.motivos = [], {}
 
     def _avisar(self, mensaje, estilo="barra"):
         self.mensaje, self.estilo_mensaje = mensaje, estilo
 
-    # -- barras --------------------------------------------------------------
-    def _barra(self):
-        doc = self.texto.document
-        partes = []
-        if self.cubo is not None:
-            partes += to_formatted_text(HTML(" " + self.cubo.mini()))
-        estado = "● sin guardar" if self.modificado else "✓ guardado" if self.guardado_alguna_vez else "sin cambios"
-        partes.append(("class:barra", f"  {self.destino}  ·  línea {doc.cursor_position_row + 1}, "
-                                      f"col {doc.cursor_position_col + 1}  ·  {estado}  ·  "))
-        partes.append((f"class:{self.estilo_mensaje}", self.mensaje))
-        return partes
-
-    def _atajos(self):
-        partes = []
-        for tecla, accion in ATAJOS:
-            partes += [("class:atajos.tecla", f" {tecla}"), ("class:atajos", f" {accion} ")]
-        return partes
+    def _detalle(self, n):
+        """Por qué falló la línea n: el motivo si el controlador lo dio, si no el código de la línea."""
+        if n in self.motivos:
+            return self.motivos[n]
+        lineas = self.texto.text.split("\n")
+        codigo = lineas[n - 1].strip() if 0 < n <= len(lineas) else ""
+        return f"«{codigo}»" if codigo else ""
 
     # -- acciones ------------------------------------------------------------
     def guardar(self):
         lineas = self.texto.text.split("\n")
         try:
-            errores = list(self.guardar_fn(lineas) or [])
+            errores = self.guardar_fn(lineas)
         except Exception as e:  # noqa: BLE001 - se muestra en la barra
             self._poner_cubo("error")
-            self._avisar(f"No se guardó: {e}", "barra.error")
+            n = getattr(e, "lineno", None)  # SyntaxError dice en qué línea
+            donde = f" (línea {n})" if isinstance(n, int) else ""
+            self._avisar(f"No se guardó{donde}: {getattr(e, 'msg', None) or e}", "barra.error")
             return False
         self._guardado = self.texto.text
         self.guardado_alguna_vez = True
-        self.errores = errores
-        if errores:
+        self.errores, self.motivos = _separar_errores(errores)
+        if len(self.errores) == 1:
+            n = self.errores[0]
+            detalle = self._detalle(n)
             self._poner_cubo("error")
-            self._avisar(f"Guardado con errores de sintaxis en la línea {', '.join(map(str, errores))} "
-                         "(Ctrl+E para ir)", "barra.aviso")
+            self._avisar(f"Error de sintaxis en la línea {n}{': ' + detalle if detalle else ''}", "barra.aviso")
+        elif self.errores:
+            self._poner_cubo("error")
+            self._avisar(f"Errores de sintaxis en las líneas {', '.join(map(str, self.errores))}"
+                         " (Ctrl+E va a cada una)", "barra.aviso")
         else:
             self._poner_cubo("listo")
             self._avisar(f"Guardado en {self.destino}" if self.destino else "Guardado", "barra.ok")
@@ -166,6 +155,9 @@ class Editor:
         actual = self.texto.document.cursor_position_row + 1
         siguiente = next((n for n in self.errores if n > actual), self.errores[0])
         self.texto.buffer.cursor_position = self.texto.document.translate_row_col_to_index(siguiente - 1, 0)
+        detalle = self._detalle(siguiente)
+        cual = f" ({self.errores.index(siguiente) + 1} de {len(self.errores)})" if len(self.errores) > 1 else ""
+        self._avisar(f"Línea {siguiente}{cual}{': ' + detalle if detalle else ''}", "barra.aviso")
 
     def salir(self):
         if self.modificado and not self._confirmar_salida:
