@@ -2,21 +2,20 @@
 
 Este archivo solo orquesta: lee la línea, decide si es un comando / o V+
 y muestra el resultado. Lo demás vive en:
+- pantalla.py y lateral.py: la pantalla completa, con el panel del robot al lado.
 - comandos.py: los comandos /.
-- ejecucion.py: correr V+ en el backend sin congelar la consola.
+- ejecucion.py: correr V+ en el backend.
 - completado.py y estilos.py: autocompletado y colores del prompt.
+
+Sin terminal (pruebas, tubería) no hay pantalla completa: se lee con input() y
+se imprime directo.
 """
 
 import sys
 import time
 from pathlib import Path
 
-from prompt_toolkit import PromptSession
-from prompt_toolkit.application import run_in_terminal
-from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
-from prompt_toolkit.formatted_text import HTML
 from prompt_toolkit.history import FileHistory, InMemoryHistory
-from prompt_toolkit.lexers import PygmentsLexer
 from rich.console import Console
 from rich.live import Live
 from rich.panel import Panel
@@ -25,41 +24,34 @@ from rich.text import Text
 
 from .. import __version__
 from ..backends import Simulador
-from ..lenguaje import VPlusLexer
 from ..mascota import Cubo
 from . import ejecucion
 from .comandos import ejecutar_comando
 from .completado import CompletadorVPlus
-from .selector import Opcion, Selector
-from .estilos import ESTILO_PROMPT
+from .selector import Opcion
 
 HISTORIAL = Path.home() / ".vplus_idle_history"
 PINZA = {"OPEN": "abierta", "OPENI": "abierta", "CLOSE": "cerrada", "CLOSEI": "cerrada"}
 
 
 class IDLE:
-    def __init__(self, interactivo=None):
-        """interactivo: usar prompt_toolkit. Por defecto, si stdin es una terminal."""
+    def __init__(self, interactivo=None, input=None, output=None):
+        """interactivo: pantalla completa. Por defecto, si stdin es una terminal.
+        input/output: los de prompt_toolkit (las pruebas usan una tubería)."""
         self.consola = Console(highlight=False)
         self.cubo = Cubo()
         self.backend = Simulador()
-        self.sesion = None
         self.inicio = None  # comando / a correr después del banner (--ace / --real)
-        if sys.stdin.isatty() if interactivo is None else interactivo:
+        self.interactivo = sys.stdin.isatty() if interactivo is None else interactivo
+        self.pantalla = None
+        if self.interactivo:
+            from .pantalla import Pantalla   # importa prompt_toolkit solo si hace falta
             try:
                 historial = FileHistory(str(HISTORIAL))
             except OSError:
                 historial = InMemoryHistory()
-            self.sesion = PromptSession(
-                history=historial,
-                auto_suggest=AutoSuggestFromHistory(),
-                completer=CompletadorVPlus(self),
-                complete_while_typing=True,
-                lexer=PygmentsLexer(VPlusLexer),
-                style=ESTILO_PROMPT,
-                bottom_toolbar=self._barra,
-                refresh_interval=0.5,  # anima la carita de la barra (parpadeo)
-            )
+            self.pantalla = Pantalla(self, historial, CompletadorVPlus(self), input=input, output=output)
+            self.consola = self.pantalla.consola
 
     # -- backend --------------------------------------------------------------
     def cambiar_backend(self, nuevo, conexion):
@@ -77,14 +69,9 @@ class IDLE:
 
     # -- tiempo real ---------------------------------------------------------
     def en_vivo(self, renderable):
-        """Imprime desde otro hilo (eventos de la DLL, el hilo de la barra). Si el prompt
-        está esperando, lo aparta, imprime arriba y lo vuelve a dibujar con lo que
-        estabas escribiendo."""
-        app = self.sesion.app if self.sesion else None
-        if app is not None and app.is_running and app.loop is not None:
-            app.loop.call_soon_threadsafe(lambda: run_in_terminal(lambda: self.consola.print(renderable)))
-        else:
-            self.consola.print(renderable)
+        """Imprime desde otro hilo (eventos de la DLL, el hilo del backend). La pantalla
+        lo agrega a la salida aunque se esté escribiendo en el prompt."""
+        self.consola.print(renderable)
 
     def _salida_de_programa(self, tarea, texto):
         self.en_vivo(Text.assemble(("▏", "cyan"), (f"t{tarea} " if tarea else "", "dim"), texto))
@@ -96,13 +83,6 @@ class IDLE:
             self.en_vivo(self.con_cubo(resultado.texto, "error", "bold red"))
 
     # -- presentación --------------------------------------------------------
-    def _barra(self):
-        return HTML(
-            f" {self.cubo.mini(parpadeo=int(time.time() * 2) % 8 == 0)}"
-            f"  <b>{self.backend.estado_corto()}</b>"
-            f"   <i>Tab</i> autocompleta · <i>↑</i> historial · <i>/ayuda</i> · <i>Ctrl+D</i> salir"
-        )
-
     def con_cubo(self, mensaje, animo, estilo="", cara=True, **dibujo):
         """Cubo a la izquierda y un mensaje (texto o renderable de rich) a la derecha.
         cara=True dibuja solo la pantalla (4 filas), para mensajes en línea."""
@@ -118,12 +98,27 @@ class IDLE:
     def con_espera(self, mensaje, funcion, *args):
         """Ejecuta algo lento con Cubo pensando y un spinner."""
         self.cubo.poner("pensando")
+        if self.pantalla:   # el spinner va en la línea de 'ejecutando' de la pantalla
+            antes = self.pantalla.ocupado
+            self.pantalla.ocupar(mensaje)
+            try:
+                return funcion(*args)
+            finally:
+                self.pantalla.ocupado = antes
         with self.consola.status(mensaje):
             return funcion(*args)
 
+    def primer_plano(self, funcion):
+        """Corre algo con su propia aplicación a pantalla completa (editor, jog)."""
+        return self.pantalla.en_primer_plano(funcion) if self.pantalla else funcion()
+
+    def interrumpir(self):
+        """Ctrl+C mientras corre algo."""
+        ejecucion.interrumpir(self)
+
     def _animar(self, cuadros, intervalo, final=None):
         """Muestra una secuencia de renderables. Sin terminal, solo el último."""
-        if not self.consola.is_terminal:
+        if self.pantalla or not self.consola.is_terminal:
             if final is not None:
                 self.consola.print(final)
             return
@@ -189,10 +184,7 @@ class IDLE:
 
     # -- entrada -------------------------------------------------------------
     def leer(self, continuacion=False) -> str:
-        if self.sesion:
-            prompt = [("class:cont", "...   ")] if continuacion else [("class:prompt", "V+ ❯ ")]
-            return self.sesion.prompt(prompt)
-        return input("...   " if continuacion else "V+ > ")
+        return self.preguntar("...   " if continuacion else "V+ > ")
 
     def confirmar_en_real(self, linea: str) -> bool:
         """Con el robot real, EXECUTE pide confirmación: corre un programa entero."""
@@ -208,9 +200,14 @@ class IDLE:
         return False
 
     def preguntar(self, texto):
-        """Pregunta abierta (una IP, un nombre): se escribe la respuesta."""
-        if self.sesion:
-            return self.sesion.prompt(texto)
+        """Pregunta abierta (una IP, un nombre): se escribe la respuesta.
+        Ctrl+C / Ctrl+D en la pantalla: EOFError, como input()."""
+        if self.pantalla:
+            respuesta = self.pantalla.preguntar(texto)
+            if respuesta is None:
+                raise EOFError
+            self.consola.print(Text.assemble((texto, "dim"), respuesta))
+            return respuesta
         return input(texto)
 
     def elegir(self, pregunta, opciones, inicial=0):
@@ -218,8 +215,8 @@ class IDLE:
 
         opciones: lista de Opcion(valor, etiqueta, descripcion). Sin terminal interactiva
         (pruebas, tubería) se muestra la lista numerada y se escribe el número o la etiqueta."""
-        if self.sesion:
-            valor = Selector(pregunta, opciones, inicial).correr()
+        if self.pantalla:
+            valor = self.pantalla.elegir(pregunta, opciones, inicial)
             elegida = next((o for o in opciones if o.valor == valor), None)
             self.consola.print(Text.assemble((pregunta, "bold"), " ",
                                              (f"› {elegida.etiqueta}", "bold cyan") if elegida
@@ -254,39 +251,50 @@ class IDLE:
                 return "\n".join(lineas)
 
     # -- bucle principal -----------------------------------------------------
+    def procesar(self, linea) -> bool:
+        """Una línea escrita en el prompt. Devuelve False si hay que salir."""
+        linea = linea.strip()
+        if not linea:
+            return True
+        if self.pantalla:   # la línea queda en la salida, como en una terminal
+            self.consola.print(Text.assemble(("V+ ❯ ", "bold cyan"), linea))
+        if linea.startswith("/"):
+            return ejecutar_comando(self, linea)
+        try:
+            if linea.upper().startswith(".PROGRAM"):
+                linea = self.leer_programa(linea)
+        except (KeyboardInterrupt, EOFError):
+            self.cubo.poner("normal")
+            self.consola.print("[dim]Programa cancelado.[/]")
+            return True
+        if not self.confirmar_en_real(linea):
+            return True
+        try:
+            resultado = ejecucion.ejecutar(self, linea)
+        except KeyboardInterrupt:
+            ejecucion.interrumpir(self)
+            return True
+        self.mostrar(resultado, linea)
+        return True
+
     def correr(self):
         self.banner()
-        if self.inicio:
-            ejecutar_comando(self, self.inicio)
-        while True:
-            try:
-                linea = self.leer().strip()
-            except KeyboardInterrupt:
-                self.consola.print("[dim](Ctrl+C) Escribe /salir o Ctrl+D para terminar.[/]")
-                continue
-            except EOFError:
-                break
-            if not linea:
-                continue
-            if linea.startswith("/"):
-                if not ejecutar_comando(self, linea):
+        if self.pantalla:
+            self.pantalla.correr(al_empezar=(lambda: ejecutar_comando(self, self.inicio)) if self.inicio else None)
+        else:
+            if self.inicio:
+                ejecutar_comando(self, self.inicio)
+            while True:
+                try:
+                    linea = self.leer()
+                except KeyboardInterrupt:
+                    self.consola.print("[dim](Ctrl+C) Escribe /salir o Ctrl+D para terminar.[/]")
+                    continue
+                except EOFError:
                     break
-                continue
-            try:
-                if linea.upper().startswith(".PROGRAM"):
-                    linea = self.leer_programa(linea)
-            except (KeyboardInterrupt, EOFError):
-                self.cubo.poner("normal")
-                self.consola.print("[dim]Programa cancelado.[/]")
-                continue
-            if not self.confirmar_en_real(linea):
-                continue
-            try:
-                resultado = ejecucion.ejecutar(self, linea)
-            except KeyboardInterrupt:
-                ejecucion.interrumpir(self)
-                continue
-            self.mostrar(resultado, linea)
-
+                if not self.procesar(linea):
+                    break
         self.cerrar_backend()
+        if self.pantalla:   # la pantalla ya se cerró: la despedida va a la terminal
+            self.consola = Console(highlight=False)
         self.consola.print(self.con_cubo("Sesión terminada. ¡Hasta luego!", "durmiendo", "dim", cara=False))

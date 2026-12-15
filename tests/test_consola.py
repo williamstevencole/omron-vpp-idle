@@ -107,7 +107,7 @@ def con_editor_falso(idle, monkeypatch):
     from vplus_idle.consola import comandos
     EditorFalso.abiertos = []
     monkeypatch.setattr(comandos, "Editor", EditorFalso)
-    idle.sesion = object()  # "hay terminal"
+    idle.interactivo = True  # "hay terminal"
     return idle
 
 

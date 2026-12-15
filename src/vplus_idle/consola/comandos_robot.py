@@ -151,7 +151,7 @@ def _jog(idle, args):
     b = _con_posiciones(idle)
     if not b:
         return
-    if idle.sesion is None:
+    if not idle.interactivo:
         idle.mostrar_error("/jog necesita una terminal interactiva (Windows Terminal o PowerShell).")
         return
     real = getattr(b, "real", False)
@@ -169,8 +169,8 @@ def _jog(idle, args):
             pass
     titulo = b.estado_corto().split("  X")[0]
     idle.cubo.poner("trabajando")
-    panel = Jog(b, titulo=titulo, real=real)
-    n = panel.correr()
+    panel = Jog(b, titulo=titulo, real=real, pantalla_completa=idle.pantalla is not None)
+    n = idle.primer_plano(panel.correr)
     if panel.aviso:
         idle.consola.print(f"[red]{escape(panel.aviso)}[/]")
     idle.cubo.poner("listo" if n else "normal")

@@ -35,7 +35,7 @@ python -m venv .venv
 
 ## Consola V+ IDLE
 
-Consola interactiva con colores, autocompletado, historial, una barra con la posición del robot en vivo y una mascota (Cubo). Sin conectar, usa un **simulador** local que no necesita ACE.
+Consola interactiva con colores, autocompletado, historial, un panel lateral con el robot en vivo (articulaciones y posición) y una mascota (Cubo). Sin conectar, usa un **simulador** local que no necesita ACE.
 
 ```powershell
 .\.venv\Scripts\vplus-idle.exe          # simulador

@@ -15,7 +15,7 @@ El proyecto tiene tres partes, en capas ([Arquitectura](13-arquitectura.md)):
 | Parte | Qué es | Estado |
 |---|---|---|
 | **`omron_ace`** (API) | Librería de Python que habla con el controlador a través de la DLL de ACE (`ActiveVLink`, cargada con pythonnet). Mueve el robot, lee la posición, revisa errores y maneja programas y módulos V+. | Funciona con el emulador |
-| **`vplus_idle`** (consola V+ IDLE) | La herramienta principal: consola interactiva con colores, autocompletado, barra de estado en vivo, editor de programas y la mascota Cubo. | Funciona con el emulador |
+| **`vplus_idle`** (consola V+ IDLE) | La herramienta principal: consola interactiva con colores, autocompletado, panel lateral con el robot en vivo, editor de programas y la mascota Cubo. | Funciona con el emulador |
 | **`robot_cli`** | El primer CLI: mover a coordenadas y guardar puntos con nombre en la PC. | Funciona; se mantiene como herramienta secundaria |
 
 ### Funcionalidades de la consola
@@ -25,9 +25,9 @@ El proyecto tiene tres partes, en capas ([Arquitectura](13-arquitectura.md)):
 | **Conexión** | `/conectar` pregunta si es **simulación** (emulador de ACE) o **robot real** (pide la IP). Detecta solo el *port offset* del emulador. Sin conectar, hay un simulador local que no necesita ACE. | [Consola](12-consola.md#arrancar) |
 | **V+ directo** | Comandos de monitor (`WHERE`, `STATUS`, `LISTL`...) e instrucciones (`MOVE`, `APPRO`...). Las instrucciones se mandan como `DO`, se espera a que terminen y los errores se muestran en rojo con su código. | [Consola](12-consola.md#cómo-se-manda-v-al-controlador) |
 | **Programas** | `/programa` lista los **V+ Modules** del proyecto, abre un programa en un **editor a pantalla completa** y lo guarda en el controlador. Las líneas con error de sintaxis se marcan en rojo. `EXECUTE` corre un programa y espera a que termine. | [Consola](12-consola.md#editor-de-programas) |
-| **Posiciones** | `/puntos` muestra las posiciones guardadas en el controlador y si son alcanzables. `/aqui` guarda la actual, `/punto` define una sin moverse, `/ir` va a una acercándose por arriba y `/subir` se aleja. | [Consola](12-consola.md#comandos-) |
+| **Posiciones** | `/puntos` muestra las posiciones guardadas en el controlador y si son alcanzables. `/aqui` guarda la actual, `/punto` define una sin moverse, `/ir` va a una acercándose por arriba. | [Consola](12-consola.md#comandos-) |
 | **Jog** | `/jog` mueve el robot con las flechas viendo la posición en vivo: de forma continua mientras se mantiene la tecla (como el pendant) o en pasos de 1, 10 o 50 mm. | [Consola](12-consola.md#jog) |
-| **Tiempo real** | Lo que imprimen los programas (`TYPE`) aparece en el momento. `/correr` arranca un programa sin bloquear la consola: se puede consultar el robot mientras trabaja. La barra inferior muestra la posición cada 0,5 s. | [Consola](12-consola.md#tiempo-real) |
+| **Tiempo real** | Lo que imprimen los programas (`TYPE`) aparece en el momento. `/correr` arranca un programa sin bloquear la consola: se puede consultar el robot mientras trabaja. El panel lateral muestra la posición y las articulaciones cada 0,5 s. | [Consola](12-consola.md#tiempo-real) |
 | **Seguridad** | `/parar` y `Ctrl+C` detienen el robot. En **modo real**: confirmación al conectar, velocidad inicial de 10 %, confirmación para pasar de 30 %, para `EXECUTE` y para guardar programas, y `Ctrl+C` manda `PANIC`. | [Robot real](04-robot-real.md) |
 | **Cubo** | La mascota muestra el estado: trabajando, listo, error, conectado. Tiene animaciones, LED de conexión y pinza. | [Consola](12-consola.md#cubo) |
 
@@ -59,7 +59,7 @@ Comportamientos del controlador eV+ que no estaban claros en los manuales y se c
 - **Usar la DLL de ACE (`ActiveVLink`)** en vez de un programa servidor en el controlador o de la API remota de ACE. Es el mismo canal que usa ACE, no requiere cargar nada en el controlador y funciona igual con el emulador y con un robot real. La desventaja es que exige Windows y ACE instalado. ([Cómo funciona](01-como-funciona.md#alternativas-que-no-se-usaron))
 - **Python con pythonnet** y no PowerShell: con PowerShell la DLL tumba el proceso. ([Solución de problemas](10-solucion-de-problemas.md#al-desarrollar))
 - **Backends intercambiables:** la consola habla con un contrato común, así que el simulador y el controlador real se usan igual. ([Arquitectura](13-arquitectura.md))
-- **Comandos en hilo aparte:** la consola sigue respondiendo (y la barra se actualiza) mientras el robot se mueve, y se puede detener.
+- **Comandos en hilo aparte:** la consola sigue respondiendo (y el panel lateral se actualiza) mientras el robot se mueve, y se puede detener.
 - **Interfaz en español** y código de la API en inglés.
 
 ## Limitaciones conocidas

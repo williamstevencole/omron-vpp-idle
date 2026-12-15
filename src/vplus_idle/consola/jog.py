@@ -68,7 +68,8 @@ def nombre_eje(eje):
 
 
 class Jog:
-    def __init__(self, backend, titulo="", real=False, en_hilo=True, input=None, output=None):
+    def __init__(self, backend, titulo="", real=False, en_hilo=True, input=None, output=None,
+                 pantalla_completa=False):
         self.backend = backend
         self.titulo = titulo
         self.real = real
@@ -97,7 +98,7 @@ class Jog:
                                  dont_extend_height=True)),
             key_bindings=self._teclas(),
             style=ESTILO_JOG,
-            full_screen=False,
+            full_screen=pantalla_completa,
             erase_when_done=True,
             refresh_interval=0.2,
             input=input,

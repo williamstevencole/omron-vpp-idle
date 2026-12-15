@@ -1,6 +1,6 @@
 # 12. Consola V+ IDLE (`vplus_idle`)
 
-Consola interactiva para escribir V+ directamente, al estilo del intérprete de Python. Tiene colores de sintaxis, autocompletado (`Tab`), historial (`↑`), sugerencias en gris (`→`) y una barra de estado con la posición del robot en vivo. La mascota, Cubo, muestra lo que está pasando.
+Consola interactiva para escribir V+ directamente, al estilo del intérprete de Python. Tiene colores de sintaxis, autocompletado (`Tab`), historial (`↑`), sugerencias en gris (`→`) y un **panel lateral** con el robot en vivo: modelo, conexión, estado, velocidad, articulaciones y posición del efector. La consola ocupa la pantalla completa: la salida a la izquierda (`PgUp`/`PgDn` o la rueda del mouse para desplazarse; `Shift`+arrastrar para seleccionar texto) y el panel a la derecha (se esconde si la ventana tiene menos de 90 columnas). La mascota, Cubo, muestra lo que está pasando.
 
 ## Arrancar
 

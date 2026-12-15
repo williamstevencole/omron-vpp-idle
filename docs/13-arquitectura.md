@@ -24,7 +24,10 @@ omron-vpp-idle/
 │       ├── consola/          La interfaz
 │       │   ├── app.py        El bucle: leer → decidir → mostrar
 │       │   ├── comandos.py   Los comandos / (registro con decorador)
-│       │   ├── comandos_robot.py  /puntos, /aqui, /punto, /ir, /subir, /jog, /correr
+│       │   ├── comandos_robot.py  /puntos, /aqui, /punto, /ir, /jog, /correr
+│       │   ├── pantalla.py   Pantalla completa: salida, prompt y diálogos; los comandos corren en un hilo
+│       │   ├── lateral.py    Panel lateral con el robot en vivo
+│       │   ├── ficha.py      Ficha del robot (/robot)
 │       │   ├── jog.py        Panel del jog con las flechas
 │       │   ├── ejecucion.py  Correr V+ en un hilo, animación y Ctrl+C
 │       │   ├── completado.py Autocompletado
@@ -47,7 +50,7 @@ omron-vpp-idle/
 
 1. **Las dependencias van en una sola dirección:** `vplus_idle` → `omron_ace` ← `robot_cli`. `omron_ace` no importa nada de las interfaces. Así se puede escribir otra interfaz (gráfica, web) sin tocar la API.
 2. **Solo `omron_ace/robot.py` carga pythonnet y la DLL.** El resto se importa sin ACE, para que el simulador y las pruebas funcionen en cualquier PC. Por eso `BackendAce` importa `omron_ace.robot` recién al conectar.
-3. **La consola no sabe a quién le habla.** Todo backend cumple `backends.base.Backend`: `ejecutar(linea) -> Resultado` y `estado_corto()`. `estado_corto()` se llama dos veces por segundo para la barra, así que no debe consultar al controlador: usa valores en caché.
+3. **La consola no sabe a quién le habla.** Todo backend cumple `backends.base.Backend`: `ejecutar(linea) -> Resultado` y `estado_corto()`. `estado_corto()` y `ficha()` se llaman varias veces por segundo para el panel lateral, así que no deben consultar al controlador: usan valores en caché.
 4. **Un archivo, una responsabilidad.** Si un archivo pasa de ~300 líneas o mezcla dos temas, es momento de dividirlo.
 
 ## Cómo extender

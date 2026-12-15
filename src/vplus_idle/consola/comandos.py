@@ -350,7 +350,7 @@ def _programa(idle, args):
     if not args:
         _listar_programas(idle, b)
         return
-    if idle.sesion is None:
+    if not idle.interactivo:
         idle.mostrar_error("El editor necesita una terminal interactiva (Windows Terminal o PowerShell).")
         return
 
@@ -379,7 +379,7 @@ def _programa(idle, args):
         return b.guardar_programa(texto, modulo)
 
     idle.cubo.poner("normal")
-    resultado = Editor(nombre, lineas, guardar, destino=destino, cubo=idle.cubo).correr()
+    resultado = idle.primer_plano(lambda: Editor(nombre, lineas, guardar, destino=destino, cubo=idle.cubo).correr())
 
     if not resultado.guardado:
         idle.consola.print(Text(f"{nombre}: sin cambios guardados.", style="dim"))

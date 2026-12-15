@@ -1,9 +1,10 @@
-"""Ficha del robot: /robot y al conectar."""
+"""Ficha del robot: /robot, al conectar y el panel lateral."""
 
 from rich.console import Console
 
 from vplus_idle.consola import IDLE
 from vplus_idle.consola.comandos import COMANDOS, ejecutar_comando
+from vplus_idle.consola.lateral import panel_lateral
 
 from conftest import RobotFalso
 
@@ -61,3 +62,21 @@ def test_ficha_si_falla_id(robot_falso, monkeypatch):
     finally:
         b.cerrar()
 
+
+def _texto(fragmentos):
+    return "".join(t for _, t in fragmentos)
+
+
+def test_panel_lateral_con_ace(idle, robot_falso):
+    ejecutar_comando(idle, "/conectar 1020")
+    texto = _texto(panel_lateral(idle))
+    assert "i4 350L 180mm Robot" in texto and "SCARA · 4 articulaciones" in texto
+    assert "Emulador de ACE" in texto and "127.0.0.1:1020" in texto
+    assert "J3      92.50 mm" in texto and "Efector" in texto
+    assert "Product Emulator" in texto
+
+
+def test_panel_lateral_del_simulador(idle):
+    texto = _texto(panel_lateral(idle))
+    assert "Robot simulado" in texto and "Simulador" in texto
+    assert "(sin cinemática)" in texto and "Efector" in texto

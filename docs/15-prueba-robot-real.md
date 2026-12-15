@@ -53,8 +53,8 @@ Si no conecta: `ping <IP>`, revisa el firewall (UDP 1992–1997, TCP 1999) y que
 | 2.1 | `ID` | Modelo del controlador y del robot | |
 | 2.2 | `/estado` | Estado, velocidad 10 % y posición | |
 | 2.3 | `STATUS` | Tareas del controlador. ¿Hay programas de producción corriendo? Si sí, **detente** y pregunta | |
-| 2.4 | `/donde` | Posición cartesiana y articular. **¿Coincide con donde está el robot de verdad?** | |
-| 2.5 | Mirar la barra inferior | Muestra `ACE REAL`, la velocidad y X Y Z | |
+| 2.4 | `/robot` | Modelo, articulaciones y posición cartesiana. **¿Coincide con donde está el robot de verdad?** | |
+| 2.5 | Mirar el panel lateral | Muestra `ROBOT REAL`, la velocidad, las articulaciones y X Y Z | |
 | 2.6 | `/puntos` | Tabla de posiciones guardadas con ✓/✗. *(No probado en el emulador: si sale vacía o rara, corre `LISTL` y copia la salida)* | |
 | 2.7 | `LISTL` | Las mismas posiciones, en texto | |
 | 2.8 | `/alcance <x> <y> <z>` con la posición de `/robot` | `Alcanzable` | |
@@ -165,7 +165,7 @@ Se enseñan dos puntos seguros, **p_a** y **p_b**, a unos 50 mm uno del otro y p
 
 | # | Qué hacer | Qué debe pasar | Resultado |
 |---|---|---|---|
-| 9.1 | `/desconectar` | Vuelve al simulador; la barra dice `SIM` | |
+| 9.1 | `/desconectar` | Vuelve al simulador; el panel lateral dice `Simulador` | |
 | 9.2 | `/conectar real <IP>` → **Sí** | Conecta otra vez sin problemas (la tarea 0 está libre) | |
 | 9.3 | `/salir` | Cubo se despide y la consola cierra **sin errores de .NET** | |
 | 9.4 | `.\.venv\Scripts\vplus-idle.exe --real <IP>` | Conecta directo al arrancar | |

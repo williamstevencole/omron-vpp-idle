@@ -1,7 +1,8 @@
 """Ejecutar una línea en el backend sin congelar la consola.
 
-El backend corre en un hilo; mientras tanto Cubo se anima. Si responde
-rápido (como el simulador) no se muestra la animación para no parpadear.
+Sin pantalla completa, el backend corre en un hilo; mientras tanto Cubo se anima.
+Si responde rápido (como el simulador) no se muestra la animación para no parpadear.
+Con la pantalla completa la línea ya corre en un hilo de trabajo (pantalla.py).
 """
 
 import threading
@@ -43,6 +44,12 @@ def ejecutar(idle, linea) -> Resultado:
             caja["r"] = Resultado(f"Error inesperado: {e}", ok=False, tipo="error")
 
     idle.cubo.poner("trabajando")
+    if idle.pantalla:
+        # Ya estamos en el hilo de trabajo: la pantalla muestra 'ejecutando' y el panel
+        # del robot sigue la posición en vivo.
+        idle.pantalla.ocupar(linea.splitlines()[0])
+        trabajo()
+        return caja["r"]
     hilo = threading.Thread(target=trabajo, daemon=True)
     hilo.start()
     hilo.join(ESPERA_ANTES_DE_ANIMAR)
