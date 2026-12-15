@@ -1,0 +1,20 @@
+.PROGRAM idle_prueba()
+    ; Prueba de V+ IDLE con el robot real (docs/15-prueba-robot-real.md).
+    ; Va y viene entre p_a y p_b, que se enseñan antes con /jog y /aqui.
+    ; Se acerca y se aleja 30 mm por arriba de cada punto.
+    AUTO i
+
+    TYPE "Inicio de la prueba"
+    SPEED 50
+    FOR i = 1 TO 3
+        TYPE "Vuelta ", i, " de 3: hacia p_a"
+        APPRO p_a, 30
+        MOVES p_a
+        DEPARTS 30
+        TYPE "Vuelta ", i, " de 3: hacia p_b"
+        APPRO p_b, 30
+        MOVES p_b
+        DEPARTS 30
+    END
+    TYPE "Fin de la prueba"
+.END

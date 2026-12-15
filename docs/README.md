@@ -20,6 +20,7 @@ Está pensada para quien vaya a usar, modificar o ampliar el proyecto. Para el i
 | 12 | [Consola V+ IDLE](12-consola.md) | **La herramienta principal**: comandos `/`, conexión (simulación o robot real), editor de programas, modo real. |
 | 13 | [Arquitectura](13-arquitectura.md) | Organización de carpetas, cómo extender el proyecto y flujo de commits. |
 | 14 | [Avance del proyecto](14-avance.md) | Estado actual para el informe: funcionalidades, pruebas, hallazgos sobre el controlador, decisiones y pendientes. |
+| 15 | [Guion de prueba con el robot real](15-prueba-robot-real.md) | Lista paso a paso, de menos a más riesgo, para probar todas las funciones con hardware. |
 
 ## Fuentes
 

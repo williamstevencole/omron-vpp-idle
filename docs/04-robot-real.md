@@ -61,6 +61,8 @@ En modo real también se pide confirmar `/velocidad` por encima de 30 %, `EXECUT
 
 ### 4. Primera prueba recomendada
 
+El guion completo, con todas las funciones y una hoja para anotar resultados, está en [Guion de prueba con el robot real](15-prueba-robot-real.md).
+
 Primero solo lectura:
 
 ```

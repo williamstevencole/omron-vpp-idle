@@ -126,6 +126,7 @@ with AceRobot(port_offset=1020) as r:   # emulador (usa tu offset); robot real: 
 | [Consola V+ IDLE](docs/12-consola.md) | Comandos `/`, conexión, editor de programas, modo real |
 | [Arquitectura](docs/13-arquitectura.md) | Carpetas, cómo extender y flujo de commits |
 | [Avance del proyecto](docs/14-avance.md) | Estado para el informe: funcionalidades, pruebas, hallazgos y pendientes |
+| [Prueba con el robot real](docs/15-prueba-robot-real.md) | Guion paso a paso para la primera prueba con hardware |
 
 ## Estado
 
