@@ -34,6 +34,7 @@ class RobotFalso:
         self.corriendo = False
         self.salida = None
         self.jogs = []
+        self.modo_jog = 5
 
     def command(self, texto):
         self.enviados.append(texto)
@@ -46,7 +47,7 @@ class RobotFalso:
         return f"(respuesta a {texto})"
 
     def eval(self, expr):
-        return {"state(1)": 4.0, "speed(1)": self.velocidad,
+        return {"state(1)": 4.0, "speed(1)": self.velocidad, "state(3)": float(self.modo_jog),
                 "error(0)": float(self.error), "task(1,0)": 0.0}[expr]
 
     def do(self, instruccion):
@@ -121,12 +122,15 @@ class RobotFalso:
         return self.in_range(*self.posiciones[name])
 
     # -- jog continuo ----------------------------------------------------------
-    jog_error = None    # si no es None, jog_start lo lanza (como *Robot interlocked*)
+    JOG_CONTINUE, JOG_JOINT, JOG_WORLD, JOG_TOOL, JOG_COMP = -1, 2, 3, 4, 5
+    jog_error = None     # si no es None, jog_start lo lanza (como *Robot interlocked*)
+    jog_ignorado = False  # como el robot real: JOG sin error pero sigue en modo COMP
 
-    def jog_start(self, axis, speed):
+    def jog_start(self, axis, speed, mode=3):
         if self.jog_error:
             raise VPlusError(self.jog_error)
-        self.jogs.append(("start", axis, speed))
+        self.jogs.append(("start", mode, axis, speed))
+        self.modo_jog = 5 if self.jog_ignorado else mode
         return tuple(self.pose)
 
     def jog_continue(self):
@@ -135,6 +139,7 @@ class RobotFalso:
 
     def jog_stop(self):
         self.jogs.append(("stop",))
+        self.modo_jog = 5
 
     # -- programas en ejecución -------------------------------------------------
     def on_output(self, callback):

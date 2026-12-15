@@ -73,6 +73,7 @@ class BackendAce:
         self.velocidad = None
         self.estado = None
         self.pose = None
+        self.juntas = ()
         self._ultimo_error = ""
         self._parar = threading.Event()
         # Tiempo real: quien abre la consola cambia estos ganchos.
@@ -296,10 +297,15 @@ class BackendAce:
     # -- jog continuo (backends.base.ConJogContinuo) ------------------------
     EJES_JOG = {"dx": 1, "dy": 2, "dz": 3, "droll": 6}
 
+    def leer_juntas(self):
+        self.juntas = tuple(self.robot.joints())
+        return self.juntas
+
     def jog_mover(self, eje, signo, velocidad):
-        """Mientras se llame seguido, el robot se mueve en 'eje' a 'velocidad' % de la
-        velocidad manual. La primera llamada (o un cambio de eje) arranca el jog; las
-        siguientes lo mantienen vivo. Devuelve la posición."""
+        """Mientras se llame seguido, el robot se mueve a 'velocidad' % de la velocidad
+        manual. eje: "j1".."j6" (una articulación) o dx, dy, dz, droll (mundo). La
+        primera llamada (o un cambio de eje) arranca el jog; las siguientes lo mantienen
+        vivo."""
         if not getattr(self, "_jog_sesion", False):
             # JOG no funciona con el robot tomado por una tarea (*Robot interlocked*):
             # se suelta de la tarea 0 y jog_terminar() lo vuelve a tomar.
@@ -309,7 +315,16 @@ class BackendAce:
         try:
             if getattr(self, "_jog", None) != clave:
                 self._jog = None
-                pose = self.robot.jog_start(self.EJES_JOG[eje], signo * velocidad)
+                if eje.startswith("j"):
+                    modo, eje_jog = self.robot.JOG_JOINT, int(eje[1:])
+                else:
+                    modo, eje_jog = self.robot.JOG_WORLD, self.EJES_JOG[eje]
+                pose = self.robot.jog_start(eje_jog, signo * velocidad, mode=modo)
+                # Si el controlador ignoró el JOG, sigue en modo COMP (probado con un
+                # robot real: JOG respondió sin error y STATE(3) siguió en 5).
+                if int(self.robot.eval("state(3)")) == self.robot.JOG_COMP:
+                    raise VPlusError("el controlador ignoró JOG (sigue en control de programa, "
+                                     "STATE(3)=5)")
                 self._jog = clave
             else:
                 pose = self.robot.jog_continue()
@@ -318,6 +333,7 @@ class BackendAce:
             raise
         if pose:
             self.pose = pose
+        self.leer_juntas()
         return self.pose
 
     def jog_detener(self):
@@ -337,6 +353,12 @@ class BackendAce:
         finally:
             self.robot.take_robot(kill_stopped=False)
             self.pose = self.robot.where()
+
+    def mover_articulacion(self, junta, cambio):
+        """Jog en pasos: mueve una sola articulación (DRIVE), en grados o mm."""
+        self.robot.do(f"drive {junta}, {cambio:g}, 100")
+        self.pose = self.robot.where()
+        return self.leer_juntas()
 
     def mover_relativo(self, dx=0.0, dy=0.0, dz=0.0, droll=0.0):
         """Jog: línea recta (MOVES) desde la posición actual. Devuelve la nueva posición."""

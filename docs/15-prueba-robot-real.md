@@ -71,27 +71,26 @@ Si no conecta: `ping <IP>`, revisa el firewall (UDP 1992–1997, TCP 1999) y que
 
 ## Fase 4. Primer movimiento: jog
 
-Primero en **modo pasos** (distancias exactas), después en **continuo** (mantener la flecha).
+El panel arranca en **articular**: se elige la articulación con su número y se mueve con `↑`/`↓`. Primero en **pasos** (giros exactos), después en **continuo** (mantener la tecla).
 
 | # | Qué hacer | Qué debe pasar | Resultado |
 |---|---|---|---|
-| 4.1 | `/jog` | Pregunta `¿Mover el ROBOT REAL con el teclado?` → **Sí** | |
-| 4.2 | `M` | Cambia a **pasos**: `paso 1 mm / 1°`, no ofrece el paso 3 (50 mm) | |
-| 4.3 | `→` una vez | El robot se mueve **1 mm en X+**. El panel dice `X +1 mm` | |
-| 4.4 | `←` una vez | Vuelve | |
-| 4.5 | `↑`, `↓` | ±1 mm en Y | |
-| 4.6 | `PgUp`, `PgDn` | ±1 mm en Z (**primero hacia arriba**) | |
-| 4.7 | `2` y luego `PgUp` | Sube 10 mm | |
-| 4.8 | `.` y `,` | Gira la herramienta 5° y vuelve | |
-| 4.9 | `M` | Cambia a **continuo**: `velocidad 5 %`. *(No probado en el emulador: si sale `Jog continuo no disponible (…)`, anota el mensaje completo; el panel sigue en pasos)* | |
-| 4.10 | Mantener `→` 1 segundo y soltar | Se mueve **de forma fluida** mientras está apretada y **para al soltar** (en menos de medio segundo) | |
-| 4.11 | Mantener `PgUp` y apretar `Espacio` | Para de inmediato | |
-| 4.12 | `2` y mantener `←` medio segundo | Más rápido (20 %) | |
-| 4.13 | Mantener `→` y desconectar el cable de red *(solo si el encargado lo autoriza)* | El robot **para solo** al dejar de recibir la señal | |
-| 4.14 | `Esc` | Sale. Dice cuántos movimientos hizo y la posición final | |
-| 4.15 | `WHERE` y `DEPARTS 5` | Responden: el robot volvió al control de la consola | |
-
-Si las direcciones no coinciden con lo que esperabas (por ejemplo, `→` mueve hacia la izquierda de quien mira), anótalo: depende de cómo esté montado el robot respecto a la mesa.
+| 4.1 | `/jog` | Pregunta `¿Mover el ROBOT REAL con el teclado?` → **Sí**. El panel dice `JOG articular · continuo` y muestra J1…J6 | |
+| 4.2 | `M` | Cambia a **pasos**: `paso 1°` | |
+| 4.3 | `1` y `↑` una vez | **J1 gira 1°** (la base). El panel dice `J1 +1` | |
+| 4.4 | `↓` una vez | J1 vuelve | |
+| 4.5 | `2`, `↑`, `↓` | J2 (hombro) ±1° | |
+| 4.6 | `3`, `↑`, `↓` | J3 (codo) ±1° | |
+| 4.7 | `5`, `+`, `↑`, `↓` | J5 (muñeca) ±5° | |
+| 4.8 | `→` y `←` | Cambia de articulación resaltada, sin mover el robot | |
+| 4.9 | `M` | Cambia a **continuo**: `velocidad 5 %` | |
+| 4.10 | `1`, mantener `↑` 1 segundo y soltar | J1 gira **de forma fluida** mientras está apretada y **para al soltar**. Si sale `Jog continuo no disponible (…)`, anota el mensaje completo; el panel sigue en pasos | |
+| 4.11 | Mantener `↓` y apretar `Espacio` | Para de inmediato | |
+| 4.12 | `+` y mantener `↑` medio segundo | Más rápido (20 %) | |
+| 4.13 | `Tab` | Cambia a **mundo** (X Y Z). Repetir 4.10 con `→`: mueve en X | |
+| 4.14 | Mantener una tecla y desconectar el cable de red *(solo si el encargado lo autoriza)* | El robot **para solo** al dejar de recibir la señal | |
+| 4.15 | `Esc` | Sale. Muestra la posición y las articulaciones finales | |
+| 4.16 | `WHERE` y `DEPARTS 5` | Responden: el robot volvió al control de la consola | |
 
 ### Si el jog continuo no mueve el robot
 
@@ -99,12 +98,14 @@ Prueba el comando `JOG` a mano, fuera de `/jog`, para ver el error exacto. Cada 
 
 ```
 V+ ❯ DO DETACH                # suelta el robot de la consola (JOG lo exige)
-V+ ❯ JOG 1, 3, 1, 10          # robot 1, modo mundo, eje X, 10 %: se mueve 0,3 s en X+
-V+ ❯ JOG 1, 3, 1, -10         # lo mismo en X−
-V+ ❯ LISTR STATE(3)           # 3 = control en coordenadas mundo (jog activo)
+V+ ❯ JOG (st) 1, 2, 1, 10     # robot 1, modo articular, J1, 10 %: gira 0,3 s
+V+ ❯ LISTR st                 # 1 = funcionó; negativo = código de error
+V+ ❯ LISTR STATE(3)           # 2 = jog articular activo; 5 = lo ignoró (control de programa)
 V+ ❯ JOG 1, 5, 0, 0           # vuelve al modo COMP: SIEMPRE antes de seguir
 V+ ❯ DO ATTACH                # la consola vuelve a tomar el robot
 ```
+
+Con el Viper, `JOG 1, 3, 1, 10` (mundo) respondió sin error, pero el robot no se movió y `STATE(3)` siguió en 5. `LISTR st` dice el motivo.
 
 Anota la respuesta de cada línea. Si `JOG` responde con un error entre asteriscos (`*Robot interlocked*`, `*Robot power off*`, `*COMP mode disabled*`...), ese es el motivo.
 

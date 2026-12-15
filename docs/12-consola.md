@@ -90,45 +90,50 @@ Sin terminal interactiva (por ejemplo, con los comandos por una tubería) se mue
 
 ## Jog
 
-`/jog` abre un panel debajo del prompt con la posición en vivo. Tiene dos modos; `M` cambia de uno a otro.
+`/jog` abre un panel debajo del prompt con la posición en vivo.
 
-**Continuo (por defecto).** Mientras mantienes una flecha, el robot se mueve sin parar, como con el pendant; al soltarla se detiene. `1`/`2`/`3` eligen la velocidad: 5, 20 o 50 % de la velocidad manual del controlador.
-
-**Pasos.** Cada pulsación mueve una distancia exacta en línea recta (`MOVES`): `1`/`2`/`3` eligen 1 mm / 1°, 10 mm / 5° o 50 mm / 15°. Sirve para acercarse con precisión a un punto.
+**Articular (por defecto).** Se elige una articulación con su número (`1`-`6`) y se mueve con `↑`/`↓`. Es lo más simple en un brazo de 6 ejes como el Viper: cada articulación gira sola, sin calcular coordenadas, así que no aparecen los `out of range` que da el modo mundo cuando la orientación de la herramienta llega a un límite. `Tab` cambia al modo **mundo** (X, Y, Z y giro de la herramienta).
 
 ```
- JOG cartesiano · continuo  ACE EMU 127.0.0.1:1020
-  X   250.000  Y     0.000  Z   150.000  yaw     0.000  pitch   180.000  roll   180.000
-  velocidad 20 %   moviendo X+…
-  ←/→ X  ↑/↓ Y  PgUp/PgDn Z  ,/. giro  1/2/3 velocidad  Espacio parar  M pasos  Esc salir
+ JOG articular · continuo  ACE REAL 192.168.250.100:0
+  J1   111.613  J2   -43.533  J3    18.080  J4  -243.246  J5     0.000  J6     0.000
+  velocidad 5 %   moviendo J2+…
+  1-6 articulación  ↑/↓ mover  ←/→ otra articulación  +/- velocidad  Espacio parar  M pasos  Tab mundo  Esc salir
 ```
 
-| Tecla | Acción |
-|---|---|
-| `←` / `→` | X − / X + |
-| `↑` / `↓` | Y + / Y − |
-| `PgUp` / `PgDn` (o `W` / `S`) | Z + / Z − |
-| `,` / `.` | Girar la herramienta (roll) |
-| `1` / `2` / `3` | Velocidad (continuo) o tamaño del paso (pasos) |
-| `Espacio` | Parar |
-| `M` | Cambiar entre continuo y pasos |
-| `Esc` / `Q` | Salir |
+Dos modos de movimiento; `M` cambia:
+
+- **Continuo (por defecto):** mientras mantienes la tecla, el robot se mueve; al soltarla se detiene. `+`/`-` cambian la velocidad: 5, 20 o 50 % de la velocidad manual del controlador.
+- **Pasos:** cada pulsación es un movimiento corto y exacto. En articular, `DRIVE` de 1°, 5° o 15° (mm si la articulación es lineal). En mundo, `MOVES` en línea recta de 1, 10 o 50 mm (1°, 5° o 15° de giro). `+`/`-` cambian el tamaño.
+
+| Tecla | Articular | Mundo |
+|---|---|---|
+| `1` … `6` | Elegir articulación | — |
+| `↑` / `↓` | Mover la articulación + / − | Y + / Y − |
+| `←` / `→` | Articulación anterior / siguiente | X − / X + |
+| `PgUp` / `PgDn` | Mover la articulación + / − | Z + / Z − |
+| `,` / `.` | — | Girar la herramienta |
+| `+` / `-` | Velocidad (continuo) o tamaño del paso (pasos) | ídem |
+| `Espacio` | Parar | ídem |
+| `M` | Continuo ↔ pasos | ídem |
+| `Tab` | Cambiar a mundo | Cambiar a articular |
+| `Esc` / `Q` | Salir | ídem |
 
 Cómo funciona el modo continuo:
 
-- Usa el comando de monitor `JOG` de V+. Cada `JOG` mueve el robot hasta 300 ms; la consola lo repite cada 50 ms (`JOG` modo -1) mientras la tecla sigue apretada. Si la consola deja de mandarlo (se cuelga, se corta la red), **el robot se detiene solo** en 300 ms.
+- Usa el comando de monitor `JOG` de V+ (modo 2 = articulación, modo 3 = mundo). Cada `JOG` mueve el robot hasta 300 ms; la consola lo repite cada 50 ms (`JOG` modo -1) mientras la tecla sigue apretada. Si la consola deja de mandarlo (se cuelga, se corta la red), **el robot se detiene solo** en 300 ms.
 - `JOG` no funciona con el robot tomado por una tarea (`*Robot interlocked*`). Por eso, al empezar, la consola suelta el robot de la tarea 0 (`DETACH`) y al salir vuelve al modo COMP (`JOG` modo 5) y lo toma otra vez (`ATTACH`). Si se omitiera el modo COMP, el siguiente `ATTACH` fallaría con `*COMP mode disabled*`.
 - La terminal no avisa cuándo se suelta una tecla: se nota porque dejan de llegar las repeticiones automáticas del teclado. El robot para unos 0,15 s después de soltar. Un toque corto lo mueve durante ~0,5 s (lo que tarda el teclado en empezar a repetir): para distancias pequeñas usa el modo pasos.
-- Si el controlador rechaza el `JOG` (por ejemplo, `*Robot power off*`), el panel muestra el error, devuelve el robot a la consola y sigue en modo pasos.
+- Si el controlador rechaza el `JOG` (por ejemplo, `*Robot power off*`) o lo ignora (sigue en control de programa, `STATE(3)` = 5, como pasó con el Viper), el panel muestra el error, devuelve el robot a la consola y sigue en modo pasos.
 - Al salir, la consola devuelve el robot al control de programa y lo vuelve a tomar para los demás comandos.
 
 En el modo pasos, mientras el robot se mueve las teclas se ignoran: dejar una flecha apretada no acumula movimientos. Si un paso no es alcanzable, el error aparece en el panel y el robot no se mueve.
 
-Con el robot real, `/jog` pide confirmar al entrar y solo ofrece las velocidades de 5 y 20 % y los pasos de 1 y 10 mm.
+Con el robot real, `/jog` pide confirmar al entrar y no ofrece el nivel más alto: velocidades de 5 y 20 %, pasos de 1° y 5° (articular) o 1 y 10 mm (mundo).
 
 Con el jog se enseñan posiciones: mover hasta el punto y guardarlo con `/aqui <nombre>`.
 
-> El modo continuo con ACE sigue el manual de eV+ (`JOG`), pero **no se ha probado** en el emulador ni con un robot. En el simulador funciona. Para probar `JOG` a mano, ver [Robot real](15-prueba-robot-real.md#si-el-jog-continuo-no-mueve-el-robot).
+> Con el Viper real, el modo pasos funcionó en mundo. El modo continuo no movió el robot en mundo (`JOG` sin error, `STATE(3)` siguió en 5); en articular todavía **no se ha probado**. En el simulador funcionan los dos. Para probar `JOG` a mano, ver [Robot real](15-prueba-robot-real.md#si-el-jog-continuo-no-mueve-el-robot).
 
 ## Tiempo real
 

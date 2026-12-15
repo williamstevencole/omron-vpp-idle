@@ -21,6 +21,7 @@ INSTR_MOVIMIENTO = {"MOVE", "MOVES", "APPRO", "APPROS", "DEPART", "DEPARTS", "RE
 class Simulador:
     nombre: str = "SIM"
     pose: list = field(default_factory=lambda: [0.0, 400.0, 300.0, 0.0, 180.0, 0.0])
+    juntas: list = field(default_factory=lambda: [0.0, -90.0, 180.0, 0.0, 0.0, 0.0])  # sin cinemática
     variables: dict = field(default_factory=dict)
     ubicaciones: dict = field(default_factory=dict)
     programas: dict = field(default_factory=dict)
@@ -247,11 +248,22 @@ class Simulador:
         clave = (eje, signo, velocidad)
         if getattr(self, "_jog", None) == clave:
             dt = min(ahora - self._jog_t, 0.25)
-            indice = {"dx": 0, "dy": 1, "dz": 2, "droll": 5}[eje]
-            rapidez = self.JOG_GRADOS_S if eje == "droll" else self.JOG_MM_S
-            self.pose[indice] += signo * velocidad * rapidez * dt
+            if eje.startswith("j"):
+                self.juntas[int(eje[1:]) - 1] += signo * velocidad * self.JOG_GRADOS_S * dt
+            else:
+                indice = {"dx": 0, "dy": 1, "dz": 2, "droll": 5}[eje]
+                rapidez = self.JOG_GRADOS_S if eje == "droll" else self.JOG_MM_S
+                self.pose[indice] += signo * velocidad * rapidez * dt
         self._jog, self._jog_t = clave, ahora
         return tuple(self.pose)
+
+    def mover_articulacion(self, junta, cambio):
+        if not self.potencia:
+            raise ValueError("Potencia deshabilitada. Usa ENABLE POWER primero.")
+        if not 1 <= junta <= len(self.juntas):
+            raise ValueError(f"El robot no tiene la articulación {junta}")
+        self.juntas[junta - 1] += cambio
+        return tuple(self.juntas)
 
     def jog_detener(self):
         self._jog = None

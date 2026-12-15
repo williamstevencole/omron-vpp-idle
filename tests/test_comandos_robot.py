@@ -142,34 +142,61 @@ def jog(backend, teclas, real=False):
         return j.correr(), j
 
 
+TAB = "\t"
+
+
 # -- modo pasos (M) ----------------------------------------------------------
-def test_jog_pasos_mueve_distancias_exactas():
+def test_jog_articular_es_el_modo_por_defecto_y_elige_con_el_numero():
+    sim = Simulador(potencia=True)
+    j2, j3 = sim.juntas[1], sim.juntas[2]
+    n, j = jog(sim, "m" + "2" + ARRIBA + ARRIBA + "3" + "+" + ABAJO + "q")
+    assert n == 3
+    assert sim.juntas[1] == j2 + 2 and sim.juntas[2] == j3 - 5
+    assert j.mensaje == ("ok", "J3 -5")
+
+
+def test_jog_articular_flechas_laterales_cambian_de_articulacion():
+    sim = Simulador(potencia=True)
+    j = Jog(sim, en_hilo=False, output=DummyOutput())
+    j.elegir_junta(6)
+    j.elegir_junta(7)                       # no existe: se queda en J6
+    assert j.junta == 6
+    _, j = jog(sim, DERECHA + DERECHA + IZQUIERDA + "q")
+    assert j.junta == 2
+
+
+def test_jog_mundo_en_pasos_con_tab():
     sim = Simulador(potencia=True)
     x, y, z = sim.pose[:3]
-    n, j = jog(sim, "m" + DERECHA + "2" + ARRIBA + ARRIBA + "3" + "s" + "q")
+    n, j = jog(sim, TAB + "m" + DERECHA + "+" + ARRIBA + ARRIBA + "+" + "\x1b[6~" + "q")
     assert n == 4
     assert sim.pose[:3] == [x + 1, y + 20, z - 50]
     assert j.mensaje == ("ok", "Z -50 mm")
 
 
-def test_jog_pasos_giro_en_grados():
+def test_jog_mundo_giro_en_grados():
     sim = Simulador(potencia=True)
     roll = sim.pose[5]
-    jog(sim, "m2..,q")
+    jog(sim, TAB + "m+..,q")
     assert sim.pose[5] == roll + 5
 
 
 def test_jog_pasos_muestra_el_error_sin_salir():
     sim = Simulador()                       # sin potencia
-    n, j = jog(sim, "m" + DERECHA + "q")
+    n, j = jog(sim, "m" + ARRIBA + "q")
     assert n == 0 and j.mensaje[0] == "error" and "Potencia" in j.mensaje[1]
 
 
-def test_jog_pasos_real_no_ofrece_50_mm():
+def test_jog_pasos_real_no_ofrece_el_paso_grande():
     sim = Simulador(potencia=True)
-    x = sim.pose[0]
-    jog(sim, "m3" + DERECHA + "q", real=True)   # "3" no existe: sigue en 1 mm
-    assert sim.pose[0] == x + 1
+    j1 = sim.juntas[0]
+    jog(sim, "m+++" + ARRIBA + "q", real=True)   # sube hasta 5°, no hasta 15°
+    assert sim.juntas[0] == j1 + 5
+
+
+def test_jog_pasos_con_ace_usa_drive(backend_ace, robot_falso):
+    jog(backend_ace, "m4" + ABAJO + "q")
+    assert "do drive 4, -1, 100" in robot_falso[0].enviados
 
 
 # -- modo continuo (por defecto) ---------------------------------------------
@@ -217,7 +244,7 @@ def test_jog_continuo_se_mueve_mientras_la_tecla_sigue_apretada():
 def test_jog_continuo_cambia_de_direccion_y_velocidad():
     b = JogFalso()
     j = panel(b)
-    j.i_nivel = 1
+    j.cambiar_nivel(1)
     j.pulsar("dy", 1, ahora=0.0)
     j.tick(ahora=0.01)
     j.pulsar("dy", -1, ahora=0.02)          # otra flecha: cambia de dirección enseguida
@@ -271,14 +298,22 @@ def test_jog_continuo_en_el_simulador_avanza_con_el_tiempo():
 
 def test_jog_continuo_con_ace_suelta_el_robot_y_lo_vuelve_a_tomar(backend_ace, robot_falso):
     r = robot_falso[0]
-    backend_ace.jog_mover("dx", -1, 20)
-    backend_ace.jog_mover("dx", -1, 20)
+    backend_ace.jog_mover("j2", -1, 20)
+    backend_ace.jog_mover("j2", -1, 20)
     backend_ace.jog_mover("dz", 1, 20)        # otro eje: arranca de nuevo
     backend_ace.jog_detener()
     assert r.enviados.count("do detach") == 1  # una vez por sesión, antes del primer JOG
-    assert r.jogs == [("start", 1, -20), ("continue",), ("start", 3, 20), ("stop",)]
+    assert r.jogs == [("start", 2, 2, -20), ("continue",), ("start", 3, 3, 20), ("stop",)]
+    assert backend_ace.juntas == (-44.4, 88.8, 92.5, 44.4)
     backend_ace.jog_terminar()                 # vuelve a COMP y toma el robot
     assert r.jogs[-1] == ("stop",) and r.enviados[-1] == "take_robot sin kill"
+
+
+def test_jog_continuo_con_ace_avisa_si_el_controlador_lo_ignora(backend_ace, robot_falso):
+    r = robot_falso[0]
+    r.jog_ignorado = True                      # lo que pasó con el robot real
+    with pytest.raises(VPlusError, match="ignoró JOG"):
+        backend_ace.jog_mover("j1", 1, 5)
 
 
 def test_jog_continuo_con_ace_error_del_controlador(backend_ace, robot_falso):
@@ -300,10 +335,21 @@ def test_jog_panel_devuelve_el_robot_si_el_continuo_falla(backend_ace, robot_fal
     assert r.enviados[-1] == "take_robot sin kill"
 
 
-def test_jog_dibuja_modo_y_nivel():
+def test_jog_dibuja_articulaciones_y_resalta_la_elegida():
     texto = "".join(t for _, t in panel(Simulador(potencia=True))._dibujar())
-    assert "JOG cartesiano · continuo" in texto and "velocidad 5 %" in texto
-    assert "Espacio parar" in texto and "M pasos" in texto
+    assert "JOG articular · continuo" in texto and "velocidad 5 %" in texto
+    assert "J6" in texto and "1-6 articulación" in texto and "Tab mundo" in texto
+    j = panel(Simulador(potencia=True))
+    j.elegir_junta(3)
+    assert ("class:elegida", "J3") in j._dibujar()
+
+
+def test_jog_con_robot_de_4_articulaciones(backend_ace):
+    backend_ace.leer_juntas()
+    j = panel(backend_ace)
+    assert j.n_juntas == 4
+    texto = "".join(t for _, t in j._dibujar())
+    assert "1-4 articulación" in texto and "J5" not in texto
 
 
 # ---------------------------------------------------------------------------

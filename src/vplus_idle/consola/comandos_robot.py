@@ -154,7 +154,7 @@ def _subir(idle, args):
 # ---------------------------------------------------------------------------
 # Jog
 # ---------------------------------------------------------------------------
-@comando("/jog", "Mueve el robot con las flechas: continuo (mantener) o en pasos (M)")
+@comando("/jog", "Mueve el robot con el teclado, articulación por articulación (o en X Y Z)")
 def _jog(idle, args):
     b = _con_posiciones(idle)
     if not b:
@@ -167,11 +167,12 @@ def _jog(idle, args):
         idle.mostrar_error(f"{b.en_fondo} está corriendo. Detenlo con /parar antes de usar /jog.")
         return
     if real and not idle.confirmar("¿Mover el ROBOT REAL con el teclado?",
-                                   "velocidad de jog 5 o 20 %; Espacio para, Esc sale"):
+                                   "velocidad 5 o 20 %; Espacio para, Esc sale"):
         return
     if isinstance(b, BackendAce):
         try:
             b.pose = b.robot.where()
+            b.leer_juntas()
         except Exception:  # noqa: BLE001
             pass
     titulo = b.estado_corto().split("  X")[0]
@@ -179,8 +180,11 @@ def _jog(idle, args):
     n = Jog(b, titulo=titulo, real=real).correr()
     idle.cubo.poner("listo" if n else "normal")
     pose = getattr(b, "pose", None)
+    juntas = getattr(b, "juntas", None)
     idle.consola.print(f"[dim]Jog terminado: {n} movimiento(s).[/]" +
                        (f" [green]{b.fmt_pose(pose)}[/]" if pose and hasattr(b, "fmt_pose") else ""))
+    if juntas:
+        idle.consola.print("[green]" + "  ".join(f"J{i}={v:.3f}" for i, v in enumerate(juntas, 1)) + "[/]")
 
 
 # ---------------------------------------------------------------------------
