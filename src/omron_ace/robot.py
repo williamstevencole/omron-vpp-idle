@@ -111,7 +111,7 @@ class AceRobot:
     def wait_idle(self, timeout=30.0):
         """Espera a que la tarea 0 (donde corren los DO) termine."""
         t0 = time.time()
-        while self.eval("task(1,0)") != 0:  # 0 = inactiva, 4 = ejecutando
+        while self.task_running(0):
             if time.time() - t0 > timeout:
                 raise TimeoutError("el movimiento no termino a tiempo")
             time.sleep(0.05)
@@ -194,7 +194,10 @@ class AceRobot:
         """Aborta y vacia la tarea del jog. Devuelve el error que tenia, o None."""
         error = None
         if self.task_running(task):
-            self.command(f"abort {task}")
+            try:
+                self.command(f"abort {task}")
+            except VPlusError:
+                pass                      # termino justo antes: ya no esta activa
             t0 = time.time()
             while self.task_running(task) and time.time() - t0 < 3.0:
                 time.sleep(0.05)
@@ -263,8 +266,11 @@ class AceRobot:
         return out
 
     def task_running(self, task=0):
-        """True mientras la tarea ejecuta un programa (TASK(1,t) distinto de 0)."""
-        return self.eval(f"task(1,{task})") != 0
+        """True mientras la tarea ejecuta un programa (TASK(1,t) = 4)."""
+        # TASK(1,t): 0 inactiva, 1 termino, 2 error, 3 abortada, 4 ejecutando, 5 pausa,
+        # 7 paso a paso. Solo 4 es ejecutando: con un programa detenido en la pila, la
+        # tarea no esta activa y ABORT responde -318 (visto con un robot real).
+        return self.eval(f"task(1,{task})") == 4
 
     def last_error(self, task=0):
         """(codigo, mensaje) del ultimo error de la tarea, o None si no hubo."""
