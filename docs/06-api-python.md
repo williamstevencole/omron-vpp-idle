@@ -70,6 +70,13 @@ with AceRobot(port_offset=1020) as r:
 | `read_program(nombre) -> list[str]` | Las líneas del programa, de `.PROGRAM` a `.END`. Las líneas con error empiezan con `?`. |
 | `send_program(líneas, module=None) -> list[int]` | Carga o reemplaza un programa en la memoria del controlador. Sin `module` lo deja en el módulo que tenía. Devuelve los números de línea con error de sintaxis (el programa se guarda igual). |
 | `on_output(callback)` | Llama `callback(tarea, texto)` cada vez que un programa imprime con `TYPE`. |
+| `locations() -> list[Posicion]` | Las posiciones guardadas (`LISTL`). `Posicion` tiene `nombre`, `valores` y `precision` (`True` para los puntos `#nombre`, con valores articulares). |
+| `here(nombre)` | Guarda la posición actual (`DO HERE`). |
+| `set_location(nombre, x, y, z, yaw=0, pitch=180, roll=180)` | Define una posición sin mover el robot (`DO SET nombre = TRANS(...)`). |
+| `location_in_range(nombre) -> list[str]` | Como `in_range()`, para una posición guardada. |
+| `execute(programa, task=0)` | Arranca un programa y regresa **sin esperar**. Lanza `VPlusError` si no arranca. |
+| `task_running(task=0) -> bool` | Si la tarea sigue ejecutando. |
+| `last_error(task=0) -> (código, mensaje) \| None` | El último error de la tarea. |
 | `stop()` | `ABORT 0`: termina lo que corre en la tarea 0 al acabar el movimiento actual. Para parar de inmediato: `command("panic")`. |
 | `close()` | Espera a la llamada en curso y cierra la conexión. Después, cualquier llamada lanza `VPlusError`. Con `with` se llama sola. |
 

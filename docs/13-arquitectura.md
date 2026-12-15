@@ -12,6 +12,7 @@ omron-vpp-idle/
 │   │   ├── errores.py        VPlusError
 │   │   ├── vplus.py          Constantes de V+: STATE(1), INRANGE, instrucciones
 │   │   ├── programas.py      Texto de programas y módulos (MDIRECTORY, ListP, plantilla)
+│   │   ├── posiciones.py     Posiciones guardadas (lee LISTL)
 │   │   └── emulador.py       Detección de ACE y del port offset del emulador
 │   ├── robot_cli/            CLI de puntos guardados
 │   │   ├── __main__.py       Argumentos, conexión y bucle
@@ -23,13 +24,15 @@ omron-vpp-idle/
 │       ├── consola/          La interfaz
 │       │   ├── app.py        El bucle: leer → decidir → mostrar
 │       │   ├── comandos.py   Los comandos / (registro con decorador)
+│       │   ├── comandos_robot.py  /puntos, /aqui, /punto, /ir, /subir, /jog, /correr
+│       │   ├── jog.py        Panel del jog con las flechas
 │       │   ├── ejecucion.py  Correr V+ en un hilo, animación y Ctrl+C
 │       │   ├── completado.py Autocompletado
 │       │   ├── selector.py   Menú de opciones con flechas (Sí / No, a qué conectarse)
 │       │   └── estilos.py    Colores del prompt
 │       ├── editor/           Editor de programas a pantalla completa (/programa)
 │       ├── backends/         A quién se mandan las líneas de V+
-│       │   ├── base.py       Resultado y los contratos Backend y ConProgramas
+│       │   ├── base.py       Resultado y los contratos Backend, ConProgramas y ConPosiciones
 │       │   ├── ace.py        BackendAce: el controlador por omron_ace
 │       │   └── simulador/    Intérprete local de V+ y sus expresiones
 │       └── mascota/          Cubo

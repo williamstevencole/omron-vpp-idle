@@ -17,17 +17,15 @@ Lo que se guarda con `/programa` queda en la memoria del controlador. Opciones:
 
 ## 3. Tiempo real
 
-- **Salida en vivo de `EXECUTE`.** `AceRobot.on_output()` ya recibe lo que imprimen los `TYPE` **(probado)**; falta mostrarlo en la consola mientras el programa corre.
-- **Programas en otra tarea.** Con `Execute(programa, tarea, ...)` un programa podría correr en la tarea 1: la consola quedaría libre para consultar `WHERE` o `STATUS` mientras tanto y `/parar` detendría esa tarea.
+- ~~Salida en vivo de `EXECUTE`~~ y ~~`/correr` en segundo plano~~: hechos.
+- **Programas en otra tarea.** `/correr` usa la tarea 0, así que mientras corre no se pueden mandar movimientos. Correr en la tarea 1 permitiría, por ejemplo, un programa de vigilancia en paralelo; el programa tendría que tomar el robot con `ATTACH` y la consola soltarlo con `DETACH` (📖, no probado).
 
 ## 4. Comandos nuevos en la consola
 
 | Comando | Qué haría |
 |---|---|
-| `/puntos` | Tabla de las posiciones guardadas en el controlador (`LISTL`), con un aviso si alguna no es alcanzable |
-| `/aqui <nombre>` | Guardar la posición actual (`HERE`) |
-| `/ir <nombre>` | `APPRO`, `MOVE` y `DEPART` a una posición guardada en un solo comando |
-| `/jog` | Mover con las flechas en pasos de 1, 10 o 50 mm viendo la posición en vivo |
+| ~~`/puntos`, `/aqui`, `/punto`, `/ir`, `/subir`, `/jog`~~ | Hechos |
+| `/jog articular` | Mover articulación por articulación |
 | `/mover x y z`, `/relativo dx dy dz`, `/articular j1..j4` | Moverse sin escribir `TRANS(...)` |
 | `/io`, `/senal n on\|off` | Ver y activar entradas y salidas digitales |
 | `/error` | El último error con su explicación de [Códigos de error](08-errores.md) |

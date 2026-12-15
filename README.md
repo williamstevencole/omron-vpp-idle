@@ -48,11 +48,14 @@ Lo que empieza con `/` lo atiende la consola; todo lo demás es V+ y va al contr
 V+ ❯ /ace                  # ¿ACE abierto? ¿proyecto en emulación online? ¿qué offset?
 V+ ❯ /conectar             # pregunta: 1 simulación (emulador de ACE) o 2 robot real (pide la IP)
 V+ ❯ WHERE                 # comando de monitor, tal cual
-V+ ❯ LISTL                 # las posiciones guardadas en el controlador
+V+ ❯ /puntos               # las posiciones guardadas en el controlador, y si son alcanzables
+V+ ❯ /ir pick              # se acerca por arriba (APPRO) y baja recto (MOVES)
+V+ ❯ /jog                  # mover con las flechas en pasos de 1, 10 o 50 mm
 V+ ❯ MOVE TRANS(250,0,150,0,180,180)   # instrucción: se manda como DO y espera a que termine
 V+ ❯ /programa             # lista los V+ Modules del proyecto y sus programas
 V+ ❯ /programa pick        # abre pick en el editor (o lo crea); Ctrl+S lo guarda en el controlador
-V+ ❯ EXECUTE pick          # corre el programa y espera a que termine
+V+ ❯ EXECUTE pick          # corre el programa y espera; lo que imprime (TYPE) se ve en vivo
+V+ ❯ /correr pick          # lo corre en segundo plano: la consola queda libre
 V+ ❯ /estado               # potencia, velocidad y posición
 V+ ❯ /parar                # ABORT 0 (también Ctrl+C mientras algo corre)
 ```
@@ -127,6 +130,6 @@ with AceRobot(port_offset=1020) as r:   # emulador (usa tu offset); robot real: 
 ## Estado
 
 - ✅ Probado de punta a punta con el emulador de ACE 4.8 (robot i4-350L): conexión, movimientos, errores, programas y V+ Modules.
-- ✅ 124 pruebas automáticas (`pytest`) que no necesitan ACE.
+- ✅ 159 pruebas automáticas (`pytest`) que no necesitan ACE.
 - ⚠️ **No probado todavía con un robot real.** Lee [docs/04-robot-real.md](docs/04-robot-real.md) antes de intentarlo.
 - Resumen del avance para el informe: [docs/14-avance.md](docs/14-avance.md).

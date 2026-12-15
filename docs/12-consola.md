@@ -63,6 +63,13 @@ Sin terminal interactiva (por ejemplo, con los comandos por una tubería) se mue
 | `/alcance x y z [yaw pitch roll]` | Si el punto es alcanzable, **sin mover** el robot (`INRANGE`). |
 | `/velocidad <1-100>` | Velocidad del monitor. |
 | `/potencia on\|off` | Enciende o apaga la alta potencia. |
+| `/puntos` (`/posiciones`) | Tabla de las posiciones guardadas en el controlador (`LISTL`), con ✓ o ✗ según sean alcanzables. |
+| `/aqui <nombre>` | Guarda la posición actual con ese nombre (`HERE`). |
+| `/punto <nombre> x y z [yaw pitch roll]` | Define una posición sin mover el robot y avisa si no es alcanzable. |
+| `/ir <nombre> [mm]` | Va a una posición guardada: `APPRO` hasta quedar `mm` encima (50 por defecto) y `MOVES` para bajar recto. No se mueve si no es alcanzable. |
+| `/subir [mm]` | Se aleja recto de la posición actual (`DEPARTS`, 50 mm por defecto). |
+| `/jog` | Mueve el robot con las flechas (ver **Jog** abajo). |
+| `/correr <programa>` (`/fondo`) | Corre un programa **sin bloquear la consola** (ver **Tiempo real** abajo). |
 | `/parar` | `ABORT 0`: termina el `DO` o el programa en curso. También con `Ctrl+C`. |
 | `/panico` | `PANIC`: detiene todos los robots de inmediato, sin apagar la potencia. |
 | `/programa` (`/programas`) | Lista los módulos y sus programas: los V+ Modules del controlador con ACE, o los del simulador. |
@@ -78,8 +85,40 @@ Sin terminal interactiva (por ejemplo, con los comandos por una tubería) se mue
 | Comando de monitor (`WHERE`, `STATUS`, `LISTR state(1)`...) | Se manda tal cual y se muestra la respuesta. |
 | `DO <instrucción>` | Se espera a que la tarea 0 termine y se revisa `ERROR(0)`; un movimiento fallido se muestra como error (ver [Cómo funciona](01-como-funciona.md#do-no-espera-a-que-termine-el-movimiento)). |
 | Instrucción sin `DO` (`MOVE p2`, `OPENI`...) | Se manda como `DO MOVE p2`. |
-| `EXECUTE programa` | Se espera a que el programa termine y se revisa su error. |
+| `EXECUTE programa` | Se espera a que el programa termine y se revisa su error. Mientras tanto se ve en vivo lo que imprime y la posición del robot. |
 | `.PROGRAM ... .END` | Se guarda en el controlador (con ACE) o en el simulador. |
+
+## Jog
+
+`/jog` abre un panel debajo del prompt y mueve el robot en línea recta (`MOVES`) con cada tecla:
+
+```
+ JOG cartesiano  ACE EMU 127.0.0.1:1020
+  X   250.000  Y     0.000  Z   150.000  yaw     0.000  pitch   180.000  roll   180.000
+  paso 10 mm / 5°   X +10 mm
+  ←/→ X  ↑/↓ Y  PgUp/PgDn Z  ,/. giro  1/2/3 paso  Esc salir
+```
+
+| Tecla | Acción |
+|---|---|
+| `←` / `→` | X − / X + |
+| `↑` / `↓` | Y + / Y − |
+| `PgUp` / `PgDn` (o `W` / `S`) | Z + / Z − |
+| `,` / `.` | Girar la herramienta (roll) |
+| `1` / `2` / `3` | Paso de 1 mm / 1°, 10 mm / 5° o 50 mm / 15° |
+| `Esc` / `Q` | Salir |
+
+Mientras el robot se mueve, las teclas de movimiento se ignoran: dejar una flecha apretada no acumula movimientos. Si un paso no es alcanzable, el error aparece en el panel y el robot no se mueve. Con el robot real pide confirmar al entrar y solo ofrece los pasos de 1 y 10 mm.
+
+Con el jog se enseñan posiciones: mover hasta el punto y guardarlo con `/aqui <nombre>`.
+
+## Tiempo real
+
+- **Salida en vivo.** Lo que un programa imprime con `TYPE` aparece en la consola en el momento, marcado con `▏`. Funciona con `EXECUTE` y con `/correr`, y si estás escribiendo en el prompt, el texto aparece arriba sin borrar lo que escribías.
+- **`EXECUTE programa`** espera a que el programa termine. Mientras tanto Cubo se anima y muestra la posición del robot.
+- **`/correr programa`** arranca el programa y **devuelve el prompt enseguida**. Mientras corre se pueden usar comandos de monitor (`WHERE`, `STATUS`, `LISTL`, `/puntos`, `/estado`); las instrucciones que mueven el robot (`MOVE`, `DO`, otro `EXECUTE`, `/jog`) se rechazan con un aviso. `/parar` lo detiene. Al terminar, la consola avisa (con el error, si lo hubo) y recupera el robot.
+
+En el simulador, `/correr` ejecuta el programa directamente, porque el simulador lo resuelve al instante.
 
 ## Modo real
 
@@ -91,7 +130,8 @@ Con un robot real la consola es más cuidadosa que con el emulador:
 | Velocidad inicial | La que tenga | **10 %**. La velocidad del monitor multiplica la de los programas: un `SPEED 20` queda en 2 % |
 | `/velocidad` más de 30 % | Sin preguntar | Pide confirmar |
 | `Ctrl+C` mientras algo corre | `ABORT 0` (para al terminar el movimiento) | **`PANIC`** (para de inmediato, sin apagar la potencia) |
-| `EXECUTE`, `/programa`, `/cargar` | Sin preguntar | Piden confirmar |
+| `EXECUTE`, `/correr`, `/programa`, `/cargar` | Sin preguntar | Piden confirmar |
+| `/jog` | Pasos de 1, 10 y 50 mm | Pide confirmar; pasos de 1 y 10 mm |
 
 > Probado con el robot falso de las pruebas; todavía **no con hardware**. Ver [Robot real](04-robot-real.md).
 
@@ -134,6 +174,6 @@ Con el emulador de ACE 4.8 (offset 1020) **(probado)**:
 - Modo real forzado contra el emulador (`/conectar real 127.0.0.1 1020`): confirmación, velocidad de 10 % y confirmación de `/velocidad` sobre 30 %.
 - Salida limpia con `/salir` estando conectado.
 
-Con el robot falso de `tests/` (124 pruebas): todos los comandos `/`, el editor con un teclado simulado, `MOVE` y los errores, la elección de conexión y el modo real (IP inválida, ACE no instalado, programa en la tarea 0, `PANIC`).
+Con el robot falso de `tests/` (159 pruebas): todos los comandos `/`, el editor con un teclado simulado, `MOVE` y los errores, la elección de conexión y el modo real (IP inválida, ACE no instalado, programa en la tarea 0, `PANIC`).
 
 **Falta:** probar el editor en una terminal real (solo se probó con teclado simulado) y todo con un robot real.
