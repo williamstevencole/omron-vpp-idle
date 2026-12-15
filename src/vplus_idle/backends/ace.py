@@ -75,6 +75,14 @@ class BackendAce:
         self.pose = None
         self._ultimo_error = ""
         self._parar = threading.Event()
+        # Tiempo real: quien abre la consola cambia estos ganchos.
+        self.al_imprimir = None     # al_imprimir(tarea, texto): lo que imprime un programa (TYPE)
+        self.al_terminar = None     # al_terminar(Resultado): terminó el programa de /correr
+        self.en_fondo = None        # nombre del programa corriendo con /correr
+        try:
+            self.robot.on_output(self._salida_programa)
+        except Exception as e:  # noqa: BLE001 - sin salida en vivo, lo demás funciona
+            self._ultimo_error = str(e)
         self.refrescar()
         self._vigia = threading.Thread(target=self._vigilar, daemon=True)
         self._vigia.start()
@@ -95,7 +103,8 @@ class BackendAce:
                 self._ultimo_error = str(e)
 
     def _vigilar(self):
-        """Hilo: lee la posición en vivo (y cada tanto el estado) para la barra."""
+        """Hilo: lee la posición en vivo (y cada tanto el estado) para la barra,
+        y avisa cuando termina el programa de /correr."""
         n = 0
         while not self._parar.wait(self.INTERVALO_POSE):
             try:
@@ -103,8 +112,21 @@ class BackendAce:
                 n += 1
                 if n % 6 == 0:
                     self.estado = int(self.robot.eval("state(1)"))
+                if self.en_fondo and not self.robot.task_running(0):
+                    self._fin_de_fondo()
             except Exception as e:  # noqa: BLE001
                 self._ultimo_error = str(e)
+
+    def _salida_programa(self, tarea, texto):
+        """Evento de la DLL (otro hilo): un programa imprimió con TYPE."""
+        if self._parar.is_set():
+            return
+        texto = (texto or "").rstrip("\r\n")
+        if texto and self.al_imprimir:
+            try:
+                self.al_imprimir(tarea, texto)
+            except Exception:  # noqa: BLE001 - nunca dejar caer el hilo de .NET
+                pass
 
     def estado_corto(self) -> str:
         modo = "REAL" if self.real else "EMU"
@@ -132,6 +154,10 @@ class BackendAce:
             return self._guardar_bloque(linea)
         partes = linea.split(None, 1)
         cmd = partes[0].upper()
+        if self.en_fondo and (cmd in ("DO", "EXECUTE") or cmd in INSTRUCCIONES_PROGRAMA):
+            return Resultado(f"{self.en_fondo} está corriendo en la tarea 0: espera a que termine "
+                             "o detenlo con /parar. Mientras tanto puedes usar WHERE, STATUS, LISTL...",
+                             ok=False, tipo="error")
         try:
             if cmd == "DO":
                 return self._do(partes[1] if len(partes) > 1 else "")
@@ -178,22 +204,59 @@ class BackendAce:
 
     def _execute(self, linea: str) -> Resultado:
         """EXECUTE regresa apenas arranca el programa: se espera a que la tarea 0
-        termine y se revisa su error, para que la consola sepa cuándo acabó."""
+        termine y se revisa su error, para que la consola sepa cuándo acabó.
+        Lo que el programa imprime llega mientras tanto por al_imprimir."""
         texto = self.robot.command(linea)
         if texto.lstrip().startswith("*"):
             return Resultado(texto, ok=False, tipo="error")
         try:
             self.robot.wait_idle(timeout=24 * 3600)
-            err = int(self.robot.eval("error(0)"))
         finally:
-            # Terminado o detenido con ABORT, el programa queda en la pila de la tarea 0
-            # con el robot: hay que recuperarlo para que DO y el próximo /conectar sirvan.
+            resultado = self._recuperar_tarea0(linea.split(None, 1)[-1])
+        if resultado.ok and texto:
+            resultado.texto = texto + "\n" + resultado.texto
+        return resultado
+
+    def _recuperar_tarea0(self, programa) -> Resultado:
+        """Después de un programa: lee su error y recupera el robot. Terminado o detenido
+        con ABORT, el programa queda en la pila de la tarea 0 con el robot; hay que
+        sacarlo para que DO y el próximo /conectar sirvan."""
+        try:
+            error = self.robot.last_error(0)
+        finally:
             self.robot.take_robot()
-        if err < 0:
-            msg = self.robot.link.GetErrorString(err)
-            return Resultado(f"El programa terminó con error {err}: {msg}", ok=False, tipo="error")
+        if error:
+            return Resultado(f"{programa} terminó con error {error[0]}: {error[1]}", ok=False, tipo="error")
         self.pose = self.robot.where()
-        return Resultado((texto + "\n" if texto else "") + "Programa terminado.", tipo="movimiento")
+        return Resultado(f"Programa {programa} terminado.", tipo="movimiento")
+
+    # -- /correr: un programa en segundo plano ------------------------------
+    def correr_en_fondo(self, programa: str) -> Resultado:
+        """Arranca el programa en la tarea 0 y regresa sin esperar: la consola queda libre
+        para comandos de monitor (WHERE, STATUS, LISTL). El hilo de la barra avisa al
+        terminar con al_terminar(Resultado)."""
+        if self.en_fondo:
+            return Resultado(f"Ya está corriendo {self.en_fondo}. Detenlo con /parar.", ok=False, tipo="error")
+        try:
+            self.robot.execute(programa)
+        except VPlusError as e:
+            return Resultado(f"Error V+: {e}", ok=False, tipo="error")
+        self.en_fondo = programa
+        return Resultado(f"{programa} corriendo en segundo plano. La consola sigue libre: "
+                         "WHERE, STATUS, LISTL... /parar lo detiene.")
+
+    def _fin_de_fondo(self):
+        programa, self.en_fondo = self.en_fondo, None
+        try:
+            resultado = self._recuperar_tarea0(programa)
+        except Exception as e:  # noqa: BLE001
+            resultado = Resultado(f"{programa} terminó, pero no pude recuperar el robot: {e}",
+                                  ok=False, tipo="error")
+        if self.al_terminar:
+            try:
+                self.al_terminar(resultado)
+            except Exception:  # noqa: BLE001
+                pass
 
     # -- acciones de los comandos / ------------------------------------------
     def detener(self):
@@ -216,6 +279,26 @@ class BackendAce:
 
     def donde(self):
         return self.robot.where(), self.robot.joints()
+
+    # -- posiciones (backends.base.ConPosiciones) ----------------------------
+    def posiciones(self) -> list:
+        return self.robot.locations()
+
+    def alcance_de(self, nombre):
+        return self.robot.location_in_range(nombre)
+
+    def guardar_posicion(self, nombre):
+        self.robot.here(nombre)
+
+    def definir_posicion(self, nombre, valores):
+        self.robot.set_location(nombre, *valores)
+
+    def mover_relativo(self, dx=0.0, dy=0.0, dz=0.0, droll=0.0):
+        """Jog: línea recta (MOVES) desde la posición actual. Devuelve la nueva posición."""
+        x, y, z, yaw, pitch, roll = self.robot.where()
+        self.robot.do(f"moves trans({x + dx:.3f},{y + dy:.3f},{z + dz:.3f},{yaw:.3f},{pitch:.3f},{roll + droll:.3f})")
+        self.pose = self.robot.where()
+        return self.pose
 
     def alcance(self, *coords):
         return self.robot.in_range(*coords)

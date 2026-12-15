@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from prompt_toolkit import PromptSession
+from prompt_toolkit.application import run_in_terminal
 from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
 from prompt_toolkit.formatted_text import HTML
 from prompt_toolkit.history import FileHistory, InMemoryHistory
@@ -66,10 +67,33 @@ class IDLE:
         self.cerrar_backend()
         self.backend = nuevo
         self.cubo.conexion = conexion
+        if hasattr(nuevo, "al_imprimir"):   # tiempo real: TYPE de los programas y fin de /correr
+            nuevo.al_imprimir = self._salida_de_programa
+            nuevo.al_terminar = self._fin_de_programa
 
     def cerrar_backend(self):
         if hasattr(self.backend, "cerrar"):
             self.backend.cerrar()
+
+    # -- tiempo real ---------------------------------------------------------
+    def en_vivo(self, renderable):
+        """Imprime desde otro hilo (eventos de la DLL, el hilo de la barra). Si el prompt
+        está esperando, lo aparta, imprime arriba y lo vuelve a dibujar con lo que
+        estabas escribiendo."""
+        app = self.sesion.app if self.sesion else None
+        if app is not None and app.is_running and app.loop is not None:
+            app.loop.call_soon_threadsafe(lambda: run_in_terminal(lambda: self.consola.print(renderable)))
+        else:
+            self.consola.print(renderable)
+
+    def _salida_de_programa(self, tarea, texto):
+        self.en_vivo(Text.assemble(("▏", "cyan"), (f"t{tarea} " if tarea else "", "dim"), texto))
+
+    def _fin_de_programa(self, resultado):
+        if resultado.ok:
+            self.en_vivo(self.con_cubo(resultado.texto, "listo", "bold green", brazos="arriba"))
+        else:
+            self.en_vivo(self.con_cubo(resultado.texto, "error", "bold red"))
 
     # -- presentación --------------------------------------------------------
     def _barra(self):

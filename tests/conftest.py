@@ -29,6 +29,10 @@ class RobotFalso:
         self.cerrado = False
         self.programas = {"program0": [".PROGRAM program0()", "        MOVE pick", ".END"]}
         self.modulos_ = {"program0": ["program0"]}
+        self.posiciones = {"pick": [196.595, -190.892, 151.47, 0.0, 180.0, -36.806],
+                           "lejos": [900.0, 0.0, 150.0, 0.0, 180.0, 0.0]}
+        self.corriendo = False
+        self.salida = None
 
     def command(self, texto):
         self.enviados.append(texto)
@@ -98,6 +102,39 @@ class RobotFalso:
                     progs.remove(nombre)
             self.modulos_.setdefault(module, []).append(nombre)
         return [i for i, l in enumerate(self.programas[nombre], 1) if l.startswith("?")]
+
+    # -- posiciones ------------------------------------------------------------
+    def locations(self):
+        from omron_ace.posiciones import Posicion
+        return [Posicion(n, tuple(v)) for n, v in sorted(self.posiciones.items())]
+
+    def here(self, name):
+        self.enviados.append(f"do here {name}")
+        self.posiciones[name] = list(self.pose)
+
+    def set_location(self, name, *valores):
+        self.enviados.append(f"do set {name}")
+        self.posiciones[name] = list(valores)
+
+    def location_in_range(self, name):
+        return self.in_range(*self.posiciones[name])
+
+    # -- programas en ejecución -------------------------------------------------
+    def on_output(self, callback):
+        self.salida = callback          # las pruebas lo llaman para simular un TYPE
+
+    def execute(self, program, task=0):
+        self.enviados.append(f"execute {program}")
+        if program == "no_existe":
+            raise VPlusError("EXECUTE no_existe: *Undefined program or variable name*")
+        self.corriendo = True
+        return ""
+
+    def task_running(self, task=0):
+        return self.corriendo
+
+    def last_error(self, task=0):
+        return (self.error, self.link.GetErrorString(self.error)) if self.error < 0 else None
 
     def close(self):
         self.cerrado = True

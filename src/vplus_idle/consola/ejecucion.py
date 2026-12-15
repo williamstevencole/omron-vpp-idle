@@ -22,6 +22,9 @@ def cuadro_trabajando(idle, linea, n, segundos):
     info.append("Ejecutando ", style="dim")
     info.append(linea.splitlines()[0][:60], style="bold")
     info.append(f"\n{'·' * (n % 4)}{' ' * (3 - n % 4)} {segundos:4.1f} s", style="yellow")
+    pose = getattr(idle.backend, "pose", None)
+    if pose and isinstance(idle.backend, BackendAce):   # posición en vivo (la lee el hilo de la barra)
+        info.append("\n" + "  ".join(f"{e} {v:8.2f}" for e, v in zip("XYZ", pose[:3])), style="cyan")
     return idle.con_cubo(
         info, "trabajando", cara=False,
         led_encendido=n % 2 == 0,

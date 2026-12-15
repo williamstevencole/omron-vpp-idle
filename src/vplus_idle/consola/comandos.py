@@ -10,6 +10,7 @@ La ayuda (/ayuda) y el autocompletado se arman solos con este registro.
 """
 
 import ipaddress
+from importlib import import_module
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -452,5 +453,9 @@ def _guardar(idle, args):
     Path(args[0]).write_text("\n".join(partes), encoding="latin-1")
     idle.consola.print(f"[green]Guardados {len(partes)} programa(s) en {args[0]}[/]")
 
+
+# Los comandos del robot (/puntos, /ir, /jog, /correr...) viven en otro archivo;
+# se importan aquí para que entren en el registro antes de armar la ayuda.
+import_module(".comandos_robot", __package__)
 
 AYUDA_COMANDOS = _ayuda_comandos()

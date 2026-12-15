@@ -40,7 +40,7 @@ def test_error_del_monitor_con_asteriscos(backend_ace):
 
 def test_execute_espera_al_programa(backend_ace):
     r = backend_ace.ejecutar("EXECUTE pick")
-    assert r.ok and "Programa terminado" in r.texto
+    assert r.ok and "Programa pick terminado" in r.texto
 
 
 def test_execute_con_error(backend_ace, robot_falso):

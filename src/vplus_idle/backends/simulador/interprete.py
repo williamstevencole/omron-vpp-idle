@@ -35,6 +35,8 @@ class Simulador:
         etiquetas = ["X", "Y", "Z", "y", "p", "r"]
         return "  ".join(f"{e}={v:9.3f}" for e, v in zip(etiquetas, p))
 
+    fmt_pose = _fmt_pose  # mismo nombre que en BackendAce
+
     def _ubicacion(self, nombre: str):
         nombre = nombre.strip().upper()
         m = re.match(r"TRANS\s*\((.*)\)$", nombre)
@@ -211,6 +213,28 @@ class Simulador:
             cuerpo.pop()
         self.programas[nombre] = cuerpo
         return Resultado(f"Programa {nombre} cargado ({len(self.programas[nombre])} líneas)")
+
+    # -- posiciones (backends.base.ConPosiciones) ----------------------------
+    def posiciones(self) -> list:
+        from omron_ace.posiciones import Posicion
+        return [Posicion(n.lower(), tuple(v)) for n, v in sorted(self.ubicaciones.items())]
+
+    def alcance_de(self, nombre):
+        """El simulador no tiene cinemática: no sabe si un punto es alcanzable."""
+        return None
+
+    def guardar_posicion(self, nombre):
+        self.ubicaciones[nombre.upper()] = list(self.pose)
+
+    def definir_posicion(self, nombre, valores):
+        self.ubicaciones[nombre.upper()] = (list(valores) + [0.0, 180.0, 180.0])[:6]
+
+    def mover_relativo(self, dx=0.0, dy=0.0, dz=0.0, droll=0.0):
+        if not self.potencia:
+            raise ValueError("Potencia deshabilitada. Usa ENABLE POWER primero.")
+        for i, d in ((0, dx), (1, dy), (2, dz), (5, droll)):
+            self.pose[i] += d
+        return tuple(self.pose)
 
     # -- programas (backends.base.ConProgramas) ------------------------------
     MODULO = "simulador"  # el simulador no tiene módulos: todos los programas van en uno

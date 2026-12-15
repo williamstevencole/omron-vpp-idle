@@ -6,7 +6,8 @@ Un backend es cualquier objeto con:
 y opcionalmente cerrar().
 
 Los backends que guardan programas (simulador y ACE) cumplen además
-ConProgramas; con eso funcionan /programa y el editor.
+ConProgramas; con eso funcionan /programa y el editor. Con ConPosiciones
+funcionan /puntos, /aqui, /punto, /ir y /jog.
 """
 
 from dataclasses import dataclass
@@ -35,3 +36,20 @@ class ConProgramas(Protocol):
 
     def guardar_programa(self, lineas, modulo=None) -> list:
         """Guarda (o reemplaza) el programa. Devuelve las líneas con error de sintaxis."""
+
+
+class ConPosiciones(Protocol):
+    def posiciones(self) -> list:
+        """Las posiciones guardadas, como omron_ace.posiciones.Posicion."""
+
+    def alcance_de(self, nombre):
+        """Motivos por los que no se alcanza ([] = alcanzable), o None si no se sabe."""
+
+    def guardar_posicion(self, nombre) -> None:
+        """nombre = la posición actual (HERE)."""
+
+    def definir_posicion(self, nombre, valores) -> None:
+        """nombre = TRANS(valores), sin mover el robot."""
+
+    def mover_relativo(self, dx=0.0, dy=0.0, dz=0.0, droll=0.0) -> tuple:
+        """Jog: mueve en línea recta desde la posición actual y devuelve la nueva."""
