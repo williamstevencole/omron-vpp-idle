@@ -70,6 +70,14 @@ class RobotFalso:
     def joints(self):
         return (-44.4, 88.8, 92.5, 44.4)
 
+    TEXTO_ID = ("Controller:  3000-0000000\n             Product Emulator\n"
+                "Robot 1:     5430-0 1000-0-0 6\n             i4 350L 180mm Robot.\n"
+                "             6.102C9 (Build Date: Nov  5 2025)")
+
+    def ident(self):
+        from omron_ace.identidad import leer_id
+        return leer_id(self.TEXTO_ID)
+
     def in_range(self, x, y, z, *orientacion):
         return [] if x < 500 else ["demasiado lejos"]
 

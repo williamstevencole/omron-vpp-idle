@@ -22,6 +22,7 @@ from Ace.Communication.Services.Link import ActiveVLink  # noqa: E402
 
 from . import jog  # noqa: E402
 from .errores import VPlusError  # noqa: E402,F401 - se reexporta para quien importe de aqui
+from .identidad import leer_id  # noqa: E402
 from .posiciones import leer_listl  # noqa: E402
 from .programas import leer_mdirectory, lineas_con_error, nombre_del_programa, nombre_sin_firma  # noqa: E402
 from .vplus import motivos_inrange, programa_en_tarea  # noqa: E402
@@ -137,6 +138,10 @@ class AceRobot:
         with self._lock:
             self._check_open()
             return tuple(float(v) for v in self.link.WhereJoint(self.robot).ToString().split(","))
+
+    def ident(self):
+        """Qué controlador y qué robot es (comando ID), como omron_ace.identidad.IdRobot."""
+        return leer_id(self.command("id"), self.robot)
 
     def in_range(self, x, y, z, yaw=0.0, pitch=180.0, roll=180.0):
         """Revisa con INRANGE si el robot puede llegar a un punto, SIN moverlo.
