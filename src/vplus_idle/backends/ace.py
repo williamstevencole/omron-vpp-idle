@@ -8,14 +8,18 @@ pythonnet y la DLL de ACE se cargan recién al conectar, así el modo simulador
 funciona en una PC sin ACE.
 """
 
+import logging
 import threading
+import time
 
 from omron_ace.errores import VPlusError
 from omron_ace.identidad import IdRobot, articulaciones, con_limites_leidos, limites_de_catalogo, tipo_de_robot
 from omron_ace.programas import nombre_del_programa
 from omron_ace.vplus import ESTADOS_ROBOT, INSTRUCCIONES_PROGRAMA
 
-from .base import FichaRobot, Resultado
+from .base import EstadoEnlace, FichaRobot, Resultado
+
+_log = logging.getLogger("vplus_idle.ace")
 
 
 def _cargar_ace_robot():
@@ -35,6 +39,15 @@ def _cargar_ace_robot():
     return ace_robot
 
 
+def _cerrar_abandonada(robot, nombre):
+    """Cierra una conexión que llegó tarde (la consola ya se había rendido). Nunca lanza."""
+    _log.warning("La conexión a %s llegó después del tiempo de espera: se cierra.", nombre)
+    try:
+        robot.close()
+    except Exception:  # noqa: BLE001 - la DLL de ACE lanza excepciones de .NET
+        _log.exception("No pude cerrar la conexión abandonada a %s", nombre)
+
+
 class BackendAce:
     """Habla con un controlador eV+ (emulado o real) a través de AceRobot."""
 
@@ -48,20 +61,33 @@ class BackendAce:
         ace_robot = _cargar_ace_robot()
 
         # OpenEthernet puede quedarse colgado si no hay nadie del otro lado:
-        # se conecta en un hilo y se abandona si no responde a tiempo.
+        # se conecta en un hilo y se abandona si no responde a tiempo. Si el hilo
+        # termina después de abandonado, cierra él mismo la conexión: nadie la va a
+        # usar y, abierta, podría quedarse con el robot real.
         caja = {}
+        cerrojo = threading.Lock()
+        nombre = self.nombre
 
         def abrir():
             try:
-                caja["r"] = ace_robot.AceRobot(ip, offset, robot, attach=tomar)
+                r = ace_robot.AceRobot(ip, offset, robot, attach=tomar)
             except Exception as e:  # noqa: BLE001
-                caja["e"] = e
+                with cerrojo:
+                    caja["e"] = e
+                return
+            with cerrojo:
+                if not caja.get("abandonada"):
+                    caja["r"] = r
+                    return
+            _cerrar_abandonada(r, nombre)
 
-        hilo = threading.Thread(target=abrir, daemon=True)
+        hilo = threading.Thread(target=abrir, daemon=True, name=f"conectar {nombre}")
         hilo.start()
         hilo.join(timeout)
-        if hilo.is_alive():
-            raise ConnectionError(f"El controlador en {self.nombre} no respondió en {timeout:g} s.")
+        with cerrojo:
+            if "r" not in caja and "e" not in caja:
+                caja["abandonada"] = True
+                raise ConnectionError(f"El controlador en {self.nombre} no respondió en {timeout:g} s.")
         if "e" in caja:
             motivo = str(caja["e"]).strip().splitlines()[0]  # sin el rastro de .NET
             consejo = ("Revisa la IP, la red y el firewall (UDP 1992-1997, TCP 1999)." if real else
@@ -76,6 +102,10 @@ class BackendAce:
         self.pose = None
         self.juntas = ()
         self._ultimo_error = ""
+        # Salud del enlace (estado_enlace): cuándo fue la última lectura buena de la
+        # posición y con qué falló la última mala.
+        self._ultima_lectura = None     # time.monotonic()
+        self._error_lectura = ""
         self._parar = threading.Event()
         # Tiempo real: quien abre la consola cambia estos ganchos.
         self.al_imprimir = None     # al_imprimir(tarea, texto): lo que imprime un programa (TYPE)
@@ -106,11 +136,43 @@ class BackendAce:
             "pose": self.robot.where,
             "juntas": lambda: tuple(self.robot.joints()),
         }
+        posicion_ok = True
         for atributo, leer in lecturas.items():
             try:
                 setattr(self, atributo, leer())
             except Exception as e:  # noqa: BLE001 - se refleja en la barra
                 self._ultimo_error = str(e)
+                if atributo in ("pose", "juntas"):
+                    posicion_ok = False
+                    self._fallo_lectura(e)
+        if posicion_ok:
+            self._lectura_ok()
+
+    # -- salud del enlace ----------------------------------------------------
+    def _lectura_ok(self):
+        self._ultima_lectura = time.monotonic()
+        self._error_lectura = ""
+
+    def _fallo_lectura(self, e):
+        self._error_lectura = (str(e).strip().splitlines() or [type(e).__name__])[0]
+
+    @property
+    def ultimo_error(self) -> str:
+        """El último error de cualquier lectura o consulta en segundo plano ("" = ninguno)."""
+        return self._ultimo_error
+
+    @property
+    def ultima_lectura(self):
+        """time.monotonic() de la última lectura buena de la posición, o None."""
+        return self._ultima_lectura
+
+    @property
+    def estado_enlace(self) -> EstadoEnlace:
+        """Si la posición en caché está al día: el panel y la franja la muestran
+        como vieja si la última lectura falló o hace rato que no hay una buena."""
+        ultima = self._ultima_lectura
+        hace = None if ultima is None else max(0.0, time.monotonic() - ultima)
+        return EstadoEnlace(error=self._error_lectura, hace=hace)
 
     def _vigilar(self):
         """Hilo: lee la posición en vivo (y cada tanto el estado) para la barra,
@@ -121,6 +183,12 @@ class BackendAce:
             try:
                 self.pose = self.robot.where()
                 self.juntas = tuple(self.robot.joints())
+                self._lectura_ok()
+            except Exception as e:  # noqa: BLE001 - el panel lo muestra como datos viejos
+                self._ultimo_error = str(e)
+                self._fallo_lectura(e)
+                continue
+            try:
                 n += 1
                 if n % 6 == 0:
                     self.estado = int(self.robot.eval("state(1)"))
@@ -350,6 +418,7 @@ class BackendAce:
 
     def leer_juntas(self):
         self.juntas = tuple(self.robot.joints())
+        self._lectura_ok()
         return self.juntas
 
     @staticmethod

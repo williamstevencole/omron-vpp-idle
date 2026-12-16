@@ -3,7 +3,8 @@
 Un backend es cualquier objeto con:
     ejecutar(linea: str) -> Resultado
     estado_corto() -> str          (texto para la barra de estado; no debe ser lento)
-y opcionalmente cerrar() y ficha() -> FichaRobot (para /robot).
+y opcionalmente cerrar(), ficha() -> FichaRobot (para /robot) y la propiedad
+estado_enlace -> EstadoEnlace (si los datos en caché están al día).
 
 Los backends que guardan programas (simulador y ACE) cumplen además
 ConProgramas; con eso funcionan /programa y el editor. Con ConPosiciones
@@ -39,6 +40,20 @@ class FichaRobot:
     articulaciones: list = field(default_factory=list)  # omron_ace.identidad.Articulacion (con límites)
     origen_limites: str = ""       # de dónde salen los límites: "leídos del controlador (INRANGE)"...
     nota: str = ""
+
+
+@dataclass(frozen=True)
+class EstadoEnlace:
+    """Salud del enlace con el controlador (backend.estado_enlace), para no mostrar
+    datos viejos como si fueran en vivo."""
+    error: str = ""         # la última lectura de posición falló con esto ("" = salió bien)
+    hace: float = 0.0       # s desde la última lectura buena; None = nunca hubo una
+
+    VENCIDO = 2.0           # s sin una lectura buena para dar los datos por viejos
+
+    @property
+    def vencido(self) -> bool:
+        return bool(self.error) or self.hace is None or self.hace > self.VENCIDO
 
 
 class Backend(Protocol):

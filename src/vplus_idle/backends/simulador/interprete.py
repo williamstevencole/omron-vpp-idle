@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from omron_ace.identidad import articulaciones
 
-from ..base import FichaRobot, Resultado
+from ..base import EstadoEnlace, FichaRobot, Resultado
 from .expresiones import evaluar
 
 
@@ -54,6 +54,11 @@ class Simulador:
 
     def _limitar(self, i):
         self.juntas[i] = max(-self.LIMITE_JUNTAS, min(self.LIMITE_JUNTAS, self.juntas[i]))
+
+    @property
+    def estado_enlace(self) -> EstadoEnlace:
+        """El simulador vive en memoria: sus datos siempre están al día."""
+        return EstadoEnlace()
 
     def estado_corto(self) -> str:
         return f"SIM  pot:{'ON' if self.potencia else 'off'}  vel:{self.velocidad:g}%"
