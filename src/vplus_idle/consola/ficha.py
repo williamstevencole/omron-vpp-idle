@@ -9,7 +9,8 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from ..paleta import color_conexion
+from ..paleta import ERROR, color_conexion
+from . import articulaciones
 
 ETIQUETAS_POSE = ["X", "Y", "Z", "yaw", "pitch", "roll"]
 
@@ -48,16 +49,13 @@ def _tabla_juntas(f):
     arts = f.articulaciones
     for i, v in enumerate(f.juntas):
         art = arts[i] if i < len(arts) else None
-        unidad = art.unidad if art else ""
-        fuera = art is not None and art.con_limites and not art.minimo <= v <= art.maximo
-        t.add_row(f"J{i + 1}", Text(f"{v:10.3f} {unidad:<2}", style="bold red" if fuera else ""),
-                  _limite(art.minimo if art else None, unidad), _limite(art.maximo if art else None, unidad),
+        unidad = articulaciones.unidad(art, "")
+        estilo = f"bold {ERROR}" if articulaciones.fuera(art, v) else ""
+        t.add_row(f"J{i + 1}", Text(f"{v:10.3f} {unidad:<2}", style=estilo),   # 3 decimales: la ficha es el detalle
+                  articulaciones.limite(art.minimo if art else None, unidad),
+                  articulaciones.limite(art.maximo if art else None, unidad),
                   art.descripcion if art else "")
     return t
-
-
-def _limite(valor, unidad):
-    return "—" if valor is None else f"{valor:g} {unidad}"
 
 
 def _tabla_pose(f):

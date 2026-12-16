@@ -27,6 +27,7 @@ no la de ahora.
 
 from ..paleta import (AVISO, ERROR, FONDO, FONDO_LATERAL, FONDO_REAL, LINEA, POSTE, REGLA, SECUNDARIO,
                       TENUE, TEXTO, TEXTO_REAL, color_conexion)
+from . import articulaciones
 
 ANCHO_LATERAL = 34          # el mínimo; la pantalla le da ~30 % del ancho
 
@@ -91,27 +92,6 @@ class _Lineas:
 
     def blanco(self):
         self.fin()
-
-
-def _numero(valor, unidad):
-    """-135° / +180 mm / 0°, como en la maqueta."""
-    texto = f"{valor:g}"
-    if valor > 0:
-        texto = "+" + texto
-    return texto + ("°" if unidad == "°" else f" {unidad}")
-
-
-def regla(valor, minimo, maximo, ancho):
-    """(antes, después) de la aguja en una regla ├──┼──┤ de 'ancho' columnas, y si el
-    valor está fuera de [minimo, maximo]. La aguja ┃ va entre 'antes' y 'después'."""
-    celdas = ["─"] * ancho
-    celdas[0], celdas[-1] = "├", "┤"
-    tramo = maximo - minimo
-    if minimo < 0 < maximo:
-        celdas[round(-minimo / tramo * (ancho - 1))] = "┼"
-    k = round((valor - minimo) / tramo * (ancho - 1))
-    k = min(ancho - 1, max(0, k))
-    return "".join(celdas[:k]), "".join(celdas[k + 1:]), not minimo <= valor <= maximo
 
 
 def _placa(l, f):
@@ -194,22 +174,21 @@ def _articulaciones(l, f, viejo=False):
     l.linea((_NEGRITA, "Articulaciones"))
     for i, v in enumerate(f.juntas):
         art = arts[i] if i < len(arts) else None
-        unidad = art.unidad if art else ""
+        unidad = articulaciones.unidad(art, "")
         nombre = art.nombre if art else f"J{i + 1}"
-        corto = (art.corto if art else "") or ""
-        valor = f"{v:.2f} {unidad:<2}"
+        valor = articulaciones.valor(v, unidad)
         hueco = util - len(nombre) - 1 - len(valor)
-        con_regla = art is not None and art.con_limites and ancho_regla >= 5
-        antes = despues = ""
-        fuera = False
+        con_regla = articulaciones.con_limites(art) and ancho_regla >= 5
+        fuera = articulaciones.fuera(art, v) and not viejo
+        l.linea((_NEGRITA, nombre + " "),
+                (_SECUNDARIO, _cortar(articulaciones.corto(art), hueco - 1).ljust(max(0, hueco))),
+                (_FUERA if fuera else valor_ok, valor))
         if con_regla:
-            antes, despues, fuera = regla(v, art.minimo, art.maximo, ancho_regla)
-        l.linea((_NEGRITA, nombre + " "), (_SECUNDARIO, _cortar(corto, hueco - 1).ljust(max(0, hueco))),
-                (_FUERA if fuera and not viejo else valor_ok, valor))
-        if con_regla:
+            antes, despues, _ = articulaciones.regla(v, art.minimo, art.maximo, ancho_regla)
             sangria = " " * _SANGRIA_REGLA
-            l.linea((_REGLA, sangria + antes), (_FUERA if fuera and not viejo else aguja_ok, "┃"), (_REGLA, despues))
-            mn, mx = _numero(art.minimo, unidad), _numero(art.maximo, unidad)
+            l.linea((_REGLA, sangria + antes), (_FUERA if fuera else aguja_ok, articulaciones.AGUJA),
+                    (_REGLA, despues))
+            mn, mx = articulaciones.limite(art.minimo, unidad), articulaciones.limite(art.maximo, unidad)
             l.linea((_TENUE, sangria + mn + " " * max(1, ancho_regla - len(mn) - len(mx)) + mx))
     if f.nota:
         l.linea((f"{_TENUE} italic", "(sin cinemática)"))

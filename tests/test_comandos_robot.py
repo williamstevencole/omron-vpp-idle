@@ -476,13 +476,10 @@ def test_jog_dibuja_articulaciones_y_resalta_la_elegida():
     assert _texto(j).count("▲ ↑  ▼ ↓") == 1                        # flechas solo en la elegida
 
 
-class _Art:
-    """Como omron_ace.identidad.Articulacion, con límites."""
-
-    def __init__(self, nombre, descripcion, minimo=None, maximo=None, lineal=False):
-        self.nombre, self.descripcion, self.lineal = nombre, descripcion, lineal
-        self.minimo, self.maximo = minimo, maximo
-        self.unidad = "mm" if lineal else "°"
+def _Art(nombre, descripcion, minimo=None, maximo=None, lineal=False):
+    """Una omron_ace.identidad.Articulacion, sin nombre corto (sale de la descripción)."""
+    from omron_ace.identidad import Articulacion
+    return Articulacion(nombre, lineal, descripcion, minimo, maximo)
 
 
 def _con_limites():
@@ -498,7 +495,7 @@ def test_jog_dibuja_la_regla_con_los_limites_y_la_aguja():
     filas = _texto(j).splitlines()
     i1 = next(i for i, f in enumerate(filas) if " J1 " in f)
     j1 = filas[i1]
-    assert "0.00°" in j1 and "-140° ├" in j1 and "┤ +140°" in j1
+    assert "0.00 °" in j1 and "-140° ├" in j1 and "┤ +140°" in j1
     assert "hombro" in filas[i1 + 1] and "└───┘" in filas[i1 + 1]    # debajo del nombre, atenuado
     assert j1.split("├")[1].split("┤")[0].count("┃") == 1           # la aguja en el centro (┼ tapado)
     j2 = next(f for f in filas if " J2 " in f)
@@ -509,6 +506,15 @@ def test_jog_dibuja_la_regla_con_los_limites_y_la_aguja():
     assert "├" not in filas[i4] and "muñeca" in filas[i4 + 1]        # sin límites: sin regla
     assert all(len(f) <= 79 for f in filas)                          # cabe en 80 columnas
     assert len({f.index("├") for f in filas if "├" in f}) == 1       # reglas alineadas
+
+
+def test_jog_marca_en_rojo_lo_que_esta_fuera_de_los_limites():
+    sim = _con_limites()
+    sim.juntas[0] = 150.0                     # J1 va de -140 a 140
+    frag = panel(sim)._dibujar()
+    fuera = [t for e, t in frag if "jog-fuera" in e]
+    assert "150.00 ° " in fuera and "┃" in fuera
+    assert not any("jog-fuera" in e and "-75" in t for e, t in frag)   # J2 está dentro
 
 
 def test_jog_la_regla_crece_con_el_ancho_de_la_terminal():

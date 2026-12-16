@@ -39,6 +39,7 @@ from prompt_toolkit.styles import Style
 
 from ..backends import Capacidad
 from ..paleta import AVISO, BORDE, ERROR, FONDO, FONDO_ELEGIDA, LINEA, OK, REGLA, SECUNDARIO, TENUE, TEXTO
+from . import articulaciones
 
 _log = logging.getLogger("vplus_idle.jog")
 
@@ -71,6 +72,7 @@ ESTILO_JOG = Style.from_dict({
     "jog-limite": TENUE,
     "jog-aguja": f"{TEXTO} bold",
     "jog-aguja-elegida": f"{AVISO} bold",
+    "jog-fuera": f"{ERROR} bold",                          # valor y aguja fuera de los límites
     "jog-estado": f"{AVISO} bold",                         # ▲ ↑  ▼ ↓
     "jog-separador": LINEA,
     "jog-ok": OK,
@@ -369,17 +371,17 @@ class Jog:
         else:
             alto_fila, sep = 2, 0
         nombres = [arts[i].nombre if i < len(arts) else f"J{i + 1}" for i in range(n)]
-        descs = [_corta(a.descripcion) for a in arts]
+        descs = [articulaciones.corto(a) for a in arts]
         col_nombre = min(12, max([len(x) for x in nombres + descs] + [4]))
-        valores = [_fmt_valor(juntas[i - 1], arts[i - 1].unidad if i <= len(arts) else "°")
-                   if i <= len(juntas) else "?" for i in range(1, n + 1)]
+        valores = [articulaciones.valor(juntas[i], articulaciones.unidad(arts[i] if i < len(arts) else None))
+                   if i < len(juntas) else "?" for i in range(n)]
         col_valor = max([len(v) for v in valores] + [9])
         caja = 5 if alto_fila == 3 else 3
         fijo = 2 + caja + 2 + col_nombre + 2 + col_valor + 3 + 3 + len(FLECHAS) + 1
         regla = min(w - fijo, 80)
         # Las etiquetas de los límites con el mismo ancho, para que las reglas queden alineadas
-        lims = [(_fmt_limite(a.minimo, a.unidad), _fmt_limite(a.maximo, a.unidad)) for a in arts
-                if getattr(a, "minimo", None) is not None and getattr(a, "maximo", None) is not None]
+        lims = [(articulaciones.limite(a.minimo, a.unidad), articulaciones.limite(a.maximo, a.unidad))
+                for a in arts if articulaciones.con_limites(a)]
         anchos = (max((len(m) for m, _ in lims), default=0), max((len(m) for _, m in lims), default=0))
 
         p = []
@@ -387,20 +389,19 @@ class Jog:
             a = arts[i - 1] if i <= len(arts) else None
             es = i == self.junta
             f = "class:jog-fila " if es else ""
-            unidad = a.unidad if a else "°"
             acento = [(f + "class:jog-acento", ACENTO if es else " "), (f, " ")]
             borde = f + ("class:jog-caja-elegida" if es else "class:jog-caja")
             numero = f + ("class:jog-numero-elegido" if es else "class:jog-numero")
             v = juntas[i - 1] if i <= len(juntas) else None
+            fuera = articulaciones.fuera(a, v)
+            estilo_valor = "class:jog-fuera" if fuera else "class:jog-valor-elegido" if es else "class:jog-valor"
             centro = [(f, "  "), (f + "class:jog-nombre", nombres[i - 1][:col_nombre].ljust(col_nombre)),
                       (f, "  "),
-                      (f + ("class:jog-valor-elegido" if es else "class:jog-valor"),
-                       valores[i - 1].rjust(col_valor)),
+                      (f + estilo_valor, valores[i - 1].rjust(col_valor)),
                       (f, "   ")]
-            centro += _regla(getattr(a, "minimo", None), getattr(a, "maximo", None), v, unidad,
-                             max(0, regla), f, es, anchos)
+            centro += _regla(a, v, max(0, regla), f, es, anchos)
             centro += [(f, "   "), (f + "class:jog-estado", FLECHAS if es else "")]
-            desc = [(f, "  "), (f + "class:jog-eje", _corta(a.descripcion if a else "")[:col_nombre])]
+            desc = [(f, "  "), (f + "class:jog-eje", articulaciones.corto(a)[:col_nombre])]
             if alto_fila == 3:
                 lineas = [acento + [(borde, "┌───┐")],
                           acento + [(borde, "│"), (numero, f" {i} "), (borde, "│")] + centro,
@@ -430,7 +431,8 @@ class Jog:
             unidad = "mm" if e in ("X", "Y", "Z") else "°"
             fila = [(f + "class:jog-acento", ACENTO if es else " "), (f, "  "),
                     (f + "class:jog-nombre", f"{e:<6}"),
-                    (f + ("class:jog-valor-elegido" if es else "class:jog-valor"), f"{_fmt_valor(v, unidad):>12}"),
+                    (f + ("class:jog-valor-elegido" if es else "class:jog-valor"),
+                     f"{articulaciones.valor(v, unidad):>12}"),
                     (f, "   ")]
             if e in teclas:
                 fila += [(f + ("class:jog-estado" if es else "class:jog-tecla"), teclas[e]),
@@ -742,41 +744,25 @@ def _rellenar(fila, ancho, estilo):
     return r
 
 
-def _corta(descripcion: str) -> str:
-    """'Hombro (giro de la base)' -> 'hombro'."""
-    d = (descripcion or "").split(" (")[0].strip()
-    return d[:1].lower() + d[1:]
-
-
-def _fmt_valor(v, unidad) -> str:
-    return f"{v:.2f}°" if unidad == "°" else f"{v:.2f} {unidad}"
-
-
-def _fmt_limite(x, unidad) -> str:
-    return f"{'+' if x > 0 else ''}{x:g}" + ("°" if unidad == "°" else " mm")
-
-
-def _regla(minimo, maximo, valor, unidad, ancho, estilo, elegida, anchos=(0, 0)) -> list:
-    """-140° ├────┼──┃────┤ +140°, con la aguja en el valor; ocupa `ancho` columnas
-    (en blanco si no hay límites o no cabe). anchos: de las etiquetas mínima y máxima."""
+def _regla(art, valor, ancho, estilo, elegida, anchos=(0, 0)) -> list:
+    """-140° ├────┼──┃────┤ +140°, con la aguja en el valor (en rojo si está fuera de los
+    límites); ocupa `ancho` columnas (en blanco si no hay límites o no cabe).
+    anchos: de las etiquetas mínima y máxima."""
     mn = mx = ""
-    if minimo is not None and maximo is not None and maximo > minimo:
-        mn = _fmt_limite(minimo, unidad).rjust(anchos[0])
-        mx = _fmt_limite(maximo, unidad).ljust(anchos[1])
+    if articulaciones.con_limites(art):
+        mn = articulaciones.limite(art.minimo, art.unidad).rjust(anchos[0])
+        mx = articulaciones.limite(art.maximo, art.unidad).ljust(anchos[1])
     barra = ancho - len(mn) - len(mx) - 2
     if not mn or barra < 7:
         return [(estilo, " " * max(0, ancho))]
-    r = ["├"] + ["─"] * (barra - 2) + ["┤"]
-    if minimo < 0 < maximo:
-        r[round((0 - minimo) / (maximo - minimo) * (barra - 1))] = "┼"
     p = [(estilo + "class:jog-limite", mn + " ")]
     if valor is None:
-        p.append((estilo + "class:jog-regla", "".join(r)))
+        p.append((estilo + "class:jog-regla", "".join(articulaciones.trazo(art.minimo, art.maximo, barra))))
     else:
-        k = min(barra - 1, max(0, round((valor - minimo) / (maximo - minimo) * (barra - 1))))
-        p += [(estilo + "class:jog-regla", "".join(r[:k])),
-              (estilo + ("class:jog-aguja-elegida" if elegida else "class:jog-aguja"), "┃"),
-              (estilo + "class:jog-regla", "".join(r[k + 1:]))]
+        antes, despues, fuera = articulaciones.regla(valor, art.minimo, art.maximo, barra)
+        aguja = "class:jog-fuera" if fuera else "class:jog-aguja-elegida" if elegida else "class:jog-aguja"
+        p += [(estilo + "class:jog-regla", antes), (estilo + aguja, articulaciones.AGUJA),
+              (estilo + "class:jog-regla", despues)]
     return p + [(estilo + "class:jog-limite", " " + mx)]
 
 

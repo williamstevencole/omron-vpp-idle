@@ -74,7 +74,7 @@ def test_robot_muestra_los_limites(idle, robot_falso):
     ejecutar_comando(idle, "/robot")
     texto = salida(idle)
     assert "Mínimo" in texto and "Máximo" in texto
-    assert "-135 °" in texto and "180 mm" in texto
+    assert "-135°" in texto and "+180 mm" in texto
     assert "de catálogo" in texto
 
 
@@ -154,7 +154,7 @@ def test_panel_lateral_aguja_y_cero(idle, robot_falso):
 
 
 def test_regla_fuera_de_rango():
-    from vplus_idle.consola.lateral import regla
+    from vplus_idle.consola.articulaciones import regla
     antes, despues, fuera = regla(200, -180, 180, 11)
     assert fuera and antes == "├────┼────" and despues == ""
     antes, despues, fuera = regla(0, 0, 100, 11)

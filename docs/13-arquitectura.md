@@ -30,6 +30,7 @@ omron-vpp-idle/
 │       │   ├── banda.py      Franja fija de arriba: Cubo, qué está pasando y la torre de luces
 │       │   ├── lateral.py    Panel lateral con el robot en vivo y sus articulaciones con límites
 │       │   ├── ficha.py      Ficha del robot (/robot)
+│       │   ├── articulaciones.py  Cómo se muestra una articulación (valor, límites, fuera de rango, regla): panel, jog y ficha
 │       │   ├── jog.py        Panel del jog con las flechas
 │       │   ├── ejecucion.py  Correr V+ en un hilo, animación y Ctrl+C
 │       │   ├── completado.py Autocompletado y menú de comandos al escribir /
