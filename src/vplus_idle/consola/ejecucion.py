@@ -11,7 +11,7 @@ import time
 from rich.live import Live
 from rich.text import Text
 
-from ..backends import BackendAce, Resultado
+from ..backends import Capacidad, Resultado
 
 ESPERA_ANTES_DE_ANIMAR = 0.15  # s
 INTERVALO_CUADRO = 0.15        # s
@@ -23,8 +23,9 @@ def cuadro_trabajando(idle, linea, n, segundos):
     info.append("Ejecutando ", style="dim")
     info.append(linea.splitlines()[0][:60], style="bold")
     info.append(f"\n{'·' * (n % 4)}{' ' * (3 - n % 4)} {segundos:4.1f} s", style="yellow")
-    pose = getattr(idle.backend, "pose", None)
-    if pose and isinstance(idle.backend, BackendAce):   # posición en vivo (la lee el hilo de la barra)
+    b = idle.backend
+    pose = b.pose
+    if pose and Capacidad.CONTROLADOR in b.capacidades:   # posición en vivo (la lee el hilo de la barra)
         info.append("\n" + "  ".join(f"{e} {v:8.2f}" for e, v in zip("XYZ", pose[:3])), style="cyan")
     return idle.con_cubo(
         info, "trabajando", cara=False,
@@ -69,14 +70,15 @@ def interrumpir(idle):
     """Ctrl+C mientras corre un comando: con el robot real, PANIC (para ya); con el
     emulador, ABORT 0 (para al terminar el movimiento actual)."""
     idle.cubo.poner("normal")
-    if isinstance(idle.backend, BackendAce) and idle.backend.real:
+    b = idle.backend
+    if b.real and Capacidad.PANICO in b.capacidades:
         try:
             idle.backend.panico()
             idle.consola.print("[bold yellow](Ctrl+C) PANIC enviado: el robot se detuvo. La potencia sigue "
                                "encendida; revisa la celda antes de seguir.[/]")
         except Exception as e:  # noqa: BLE001
             idle.mostrar_error(f"No pude mandar PANIC: {e}. ¡Usa el paro de emergencia!")
-    elif isinstance(idle.backend, BackendAce):
+    elif Capacidad.DETENER in b.capacidades:
         try:
             idle.backend.detener()
             idle.consola.print("[yellow](Ctrl+C) ABORT 0 enviado: el robot se detiene al terminar "

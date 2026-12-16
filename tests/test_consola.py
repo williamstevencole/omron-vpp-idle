@@ -63,9 +63,9 @@ def test_conectar_y_desconectar(idle, robot_falso):
 
 def test_conectar_sin_emulador(idle, monkeypatch):
     from omron_ace.emulador import EstadoAce
-    from vplus_idle.consola import comandos
+    from vplus_idle.backends import fabrica
 
-    monkeypatch.setattr(comandos, "buscar_ace", lambda: EstadoAce(ace_abierto=True))
+    monkeypatch.setattr(fabrica, "buscar_ace", lambda: EstadoAce(ace_abierto=True))
     ejecutar_comando(idle, "/conectar emulador")
     assert isinstance(idle.backend, Simulador)
     assert "no hay un controlador emulado online" in salida(idle)
@@ -190,8 +190,8 @@ def responde(idle):
 @pytest.fixture
 def con_emulador(monkeypatch):
     from omron_ace.emulador import EstadoAce
-    from vplus_idle.consola import comandos
-    monkeypatch.setattr(comandos, "buscar_ace", lambda: EstadoAce(ace_abierto=True, emuladores=[(1, 1020)]))
+    from vplus_idle.backends import fabrica
+    monkeypatch.setattr(fabrica, "buscar_ace", lambda: EstadoAce(ace_abierto=True, emuladores=[(1, 1020)]))
 
 
 def conectar_real(idle, responde, *extra):
@@ -232,8 +232,8 @@ def test_conectar_real_ip_invalida(idle, responde, robot_falso):
 
 
 def test_conectar_real_sin_ace_instalado(idle, responde, robot_falso, monkeypatch):
-    from vplus_idle.consola import comandos
-    monkeypatch.setattr(comandos, "ace_instalado", lambda: False)
+    from vplus_idle.backends import fabrica
+    monkeypatch.setattr(fabrica, "ace_instalado", lambda: False)
     responde("2")
     ejecutar_comando(idle, "/conectar")
     assert "ACE no está instalado" in salida(idle) and robot_falso == []

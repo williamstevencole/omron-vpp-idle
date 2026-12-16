@@ -37,6 +37,8 @@ from prompt_toolkit.layout import Layout, Window
 from prompt_toolkit.layout.controls import UIContent, UIControl
 from prompt_toolkit.styles import Style
 
+from ..backends import Capacidad
+
 _log = logging.getLogger("vplus_idle.jog")
 
 # Colores de la maqueta (docs de diseño): texto claro, apagado, tenue y ámbar para lo
@@ -138,11 +140,11 @@ class Jog:
     def __init__(self, backend, real=False, en_hilo=True, input=None, output=None):
         self.backend = backend
         self.real = real
-        self.articular = hasattr(backend, "mover_articulacion")
-        self.n_juntas = len(getattr(backend, "juntas", None) or ()) or 6
+        self.articular = Capacidad.JOG_ARTICULAR in backend.capacidades
+        self.n_juntas = len(backend.juntas or ()) or 6
         self.junta = 1
         self.i_nivel = 0
-        self.continuo_posible = hasattr(backend, "jog_mover")
+        self.continuo_posible = Capacidad.JOG_CONTINUO in backend.capacidades
         self.continuo = self.continuo_posible
         self.aviso = ""            # por qué no hay jog continuo (queda fijo en el panel)
         self.en_hilo = en_hilo
@@ -254,7 +256,7 @@ class Jog:
     def nivel(self):
         v = self.valor_nivel
         if self.continuo:
-            monitor = getattr(self.backend, "velocidad", None)
+            monitor = self.backend.velocidad
             if isinstance(monitor, (int, float)) and monitor > 0:
                 return f"velocidad {v} % del monitor (≈{v * monitor / 100:g} % real)"
             return f"velocidad {v} %"
@@ -280,15 +282,13 @@ class Jog:
             columnas = 80
         return max(40, columnas - 1)
 
+    def _dos_sistemas(self) -> bool:
+        """Si el backend sabe mover en articulaciones y en mundo (Tab cambia entre ellos)."""
+        return {Capacidad.JOG_ARTICULAR, Capacidad.JOG_MUNDO} <= self.backend.capacidades
+
     def _articulaciones(self) -> list:
         """omron_ace.identidad.Articulacion de cada junta (nombre, descripción, límites)."""
-        arts = getattr(self.backend, "articulaciones", None)
-        if not arts and hasattr(self.backend, "ficha"):
-            try:
-                arts = self.backend.ficha().articulaciones
-            except Exception:  # noqa: BLE001
-                arts = None
-        return list(arts or ())
+        return list(self.backend.articulaciones or ())
 
     def _dibujar(self, ancho=None, alto=None):
         """Fragmentos del área: selectores arriba, una fila por articulación (o eje) y,
@@ -321,7 +321,7 @@ class Jog:
             return r
 
         grupos = []
-        if hasattr(self.backend, "mover_relativo") and hasattr(self.backend, "mover_articulacion"):
+        if self._dos_sistemas():
             grupos.append(selector("Tab", ("Articular", "Mundo"), "Articular" if self.articular else "Mundo"))
         else:
             grupos.append([("class:jog-opcion-elegida", " Articular " if self.articular else " Mundo ")])
@@ -336,7 +336,7 @@ class Jog:
             nivel.append(("class:jog-nivel-elegido" if v == self.valor_nivel else "class:jog-opcion", f" {v} "))
         if self.continuo:
             nivel.append(("class:jog-opcion", " %"))
-            monitor = getattr(self.backend, "velocidad", None)
+            monitor = self.backend.velocidad
             if isinstance(monitor, (int, float)) and monitor > 0:
                 nivel.append(("class:jog-opcion", f"   ≈ {self.valor_nivel * monitor / 100:g} % real"))
         elif self.articular:
@@ -363,7 +363,7 @@ class Jog:
 
         con una línea en blanco entre filas. Si no hay alto, sin separación y, si
         tampoco alcanza, en dos líneas con el número sobre fondo."""
-        juntas = getattr(self.backend, "juntas", None) or ()
+        juntas = self.backend.juntas or ()
         arts = self._articulaciones()
         n = self.n_juntas
         if libre is None or libre >= 4 * n - 1:
@@ -419,7 +419,7 @@ class Jog:
         return p
 
     def _filas_mundo(self, w, libre=None):
-        pose = getattr(self.backend, "pose", None) or ()
+        pose = self.backend.pose or ()
         if not pose:
             return [[("class:jog-eje", "(posición desconocida)")]]
         teclas = {"X": "← →", "Y": "↑ ↓", "Z": "PgUp PgDn", "roll": ", ."}
@@ -475,7 +475,7 @@ class Jog:
         ayuda += [("+ -", "velocidad" if self.continuo else "paso"), ("Espacio", "parar")]
         if self.continuo_posible:
             ayuda.append(("M", "pasos" if self.continuo else "continuo"))
-        if hasattr(self.backend, "mover_relativo") and hasattr(self.backend, "mover_articulacion"):
+        if self._dos_sistemas():
             ayuda.append(("Tab", "mundo" if self.articular else "articular"))
         ayuda.append(("Esc", "volver a la consola"))
         lineas, actual = [], []
@@ -535,7 +535,7 @@ class Jog:
 
         @kb.add("tab")
         def _sistema(event):
-            if hasattr(self.backend, "mover_relativo") and hasattr(self.backend, "mover_articulacion"):
+            if self._dos_sistemas():
                 self.soltar()
                 self.articular = not self.articular
                 self.i_nivel = 0

@@ -12,7 +12,6 @@ los comandos por `grupo` (ver GRUPOS). La ayuda y el autocompletado se arman
 solos con este registro.
 """
 
-import ipaddress
 from importlib import import_module
 import re
 from dataclasses import dataclass, field
@@ -25,12 +24,9 @@ from rich.syntax import Syntax
 from rich.table import Table
 from rich.text import Text
 
-from omron_ace.emulador import DLL_ACE, ace_instalado, buscar_ace
-from omron_ace.errores import VPlusError
 from omron_ace.programas import nombre_del_programa, plantilla, revisar
-from omron_ace.vplus import ESTADOS_ROBOT
 
-from ..backends import BackendAce, Simulador
+from ..backends import Capacidad, fabrica
 from ..editor import Editor
 from .ficha import panel_ficha
 from .selector import Opcion
@@ -105,9 +101,9 @@ def ejecutar_comando(idle, linea) -> bool:
     return True
 
 
-def _requiere_ace(idle):
-    """El backend de ACE, o None (con aviso) si no hay conexión."""
-    if isinstance(idle.backend, BackendAce):
+def _requiere_ace(idle, capacidad):
+    """El backend si sabe hacer 'capacidad' (solo con ACE), o None con aviso."""
+    if capacidad in idle.backend.capacidades:
         return idle.backend
     idle.consola.print("[yellow]No hay conexión con ACE. Usa /conectar (emulador) o /conectar real <IP>.[/]")
     return None
@@ -184,11 +180,11 @@ def _limpiar(idle, args):
 # ---------------------------------------------------------------------------
 @comando("/ace", "¿ACE abierto y en emulación?", grupo="Conexión")
 def _ace(idle, args):
-    estado = idle.con_espera("Revisando procesos de ACE...", buscar_ace)
+    estado = idle.con_espera("Revisando procesos de ACE...", fabrica.buscar_ace)
     listo = bool(estado.emuladores)
     idle.consola.print(idle.con_cubo(estado.resumen(), "feliz" if listo else "pensando",
                                      "green" if listo else "yellow"))
-    if isinstance(idle.backend, BackendAce):
+    if Capacidad.CONTROLADOR in idle.backend.capacidades:
         idle.consola.print(Text(f"Conectado ahora a {idle.backend.estado_corto()}", style="dim"))
 
 
@@ -220,12 +216,10 @@ def _elegir_tipo(idle):
 
 
 def _sin_ace_instalado(idle):
-    if ace_instalado():
-        return False
-    idle.mostrar_error("ACE no está instalado en esta PC (o está en otra ruta).\n"
-                       "La conexión usa su DLL de comunicación, aunque ACE no esté abierto.\n"
-                       f"No encontré: {DLL_ACE}\nSi está en otra carpeta, define la variable ACE_BIN.")
-    return True
+    falta = fabrica.falta_ace()
+    if falta:
+        idle.mostrar_error(falta)
+    return bool(falta)
 
 
 def _conectar_emulador(idle, args):
@@ -235,19 +229,12 @@ def _conectar_emulador(idle, args):
             return
         offset = int(args[0])
     else:
-        # El emulador solo existe si ACE está abierto con un proyecto online
-        estado = idle.con_espera("Buscando ACE y el emulador...", buscar_ace)
-        offset = estado.offset_unico
+        offset, motivo = idle.con_espera("Buscando ACE y el emulador...", fabrica.buscar_emulador)
         if offset is None:
-            extra = ""
-            if len(estado.emuladores) > 1:
-                extra = "\nHay varios emuladores: elige uno con /conectar emulador <offset>."
-            elif estado.emuladores:
-                extra = "\nNo pude leer el port offset: indícalo con /conectar emulador <offset>."
-            idle.mostrar_error(estado.resumen() + extra)
+            idle.mostrar_error(motivo)
             return
     nuevo = idle.con_espera(f"Conectando al emulador (offset {offset})...",
-                            lambda: BackendAce("127.0.0.1", offset, real=False))
+                            lambda: fabrica.conectar_emulador(offset))
     idle.cambiar_backend(nuevo, "emulador")
     idle.consola.print(idle.con_cubo(f"Conectado a emulador de ACE en {nuevo.nombre}\n{nuevo.estado_corto()}",
                                      "listo", "bold green"))
@@ -261,9 +248,7 @@ def _conectar_real(idle, args):
     if not ip:
         idle.consola.print("[dim]Conexión cancelada.[/]")
         return
-    try:
-        ipaddress.ip_address(ip)
-    except ValueError:
+    if not fabrica.es_ip(ip):
         idle.mostrar_error(f"'{ip}' no es una IP válida (ejemplo: 192.168.0.10).")
         return
     offset = int(args[1]) if len(args) > 1 and args[1].isdigit() else 0
@@ -274,26 +259,15 @@ def _conectar_real(idle, args):
         idle.consola.print("[dim]Conexión cancelada.[/]")
         return
 
-    # Se conecta sin tomar el robot para revisar antes la tarea 0: en un robot de
-    # producción puede haber un programa pausado a propósito.
-    nuevo = idle.con_espera(f"Conectando a {ip}...", lambda: BackendAce(ip, offset, real=True, tomar=False))
-    try:
-        ocupada = nuevo.programa_en_tarea0()
-        descartar = False
-        if ocupada:
-            estado, programa = ocupada
-            idle.consola.print(f"[yellow]La tarea 0 tiene el programa [bold]{programa}[/bold] ({estado}). "
-                               "Para usar la consola hay que sacarlo (KILL 0); si estaba pausado a "
-                               "propósito, se pierde dónde iba.[/]")
-            descartar = idle.confirmar(f"¿Sacar {programa} de la tarea 0?", "KILL 0 y tomar el robot",
-                                       "cancelar la conexión")
-            if not descartar:
-                raise VPlusError(f"Conexión cancelada: {programa} sigue en la tarea 0.")
-        idle.con_espera("Tomando el robot...", lambda: nuevo.tomar_robot(descartar_detenido=descartar))
-        nuevo.poner_velocidad(VELOCIDAD_REAL)
-    except Exception:
-        nuevo.cerrar()
-        raise
+    def sacar_de_tarea0(estado, programa):
+        idle.consola.print(f"[yellow]La tarea 0 tiene el programa [bold]{programa}[/bold] ({estado}). "
+                           "Para usar la consola hay que sacarlo (KILL 0); si estaba pausado a "
+                           "propósito, se pierde dónde iba.[/]")
+        return idle.confirmar(f"¿Sacar {programa} de la tarea 0?", "KILL 0 y tomar el robot",
+                              "cancelar la conexión")
+
+    nuevo = fabrica.conectar_real(ip, offset, velocidad=VELOCIDAD_REAL, sacar_de_tarea0=sacar_de_tarea0,
+                                  esperar=idle.con_espera)
     idle.cambiar_backend(nuevo, "real")
     idle.consola.print(idle.con_cubo(f"Conectado al ROBOT REAL en {nuevo.nombre} (velocidad {VELOCIDAD_REAL}%)\n"
                                      f"{nuevo.estado_corto()}", "listo", "bold green"))
@@ -302,7 +276,7 @@ def _conectar_real(idle, args):
 
 @comando("/desconectar", "vuelve al simulador", "/sim", grupo="Conexión")
 def _desconectar(idle, args):
-    idle.cambiar_backend(Simulador(), "sim")
+    idle.cambiar_backend(fabrica.simulador(), "sim")
     idle.consola.print("[green]Desconectado. Modo simulador activo.[/]")
 
 
@@ -312,10 +286,7 @@ def _desconectar(idle, args):
 @comando("/robot", "ficha y articulaciones", "/info", grupo="Robot")
 def _robot(idle, args):
     b = idle.backend
-    if not hasattr(b, "ficha"):
-        idle.mostrar_error("Este backend no sabe describir su robot.")
-        return
-    if hasattr(b, "refrescar"):
+    if Capacidad.CONTROLADOR in b.capacidades:
         idle.con_espera("Leyendo el robot...", b.refrescar)
     idle.consola.print(panel_ficha(b.ficha()))
 
@@ -323,23 +294,24 @@ def _robot(idle, args):
 @comando("/estado", "potencia, velocidad, posición", grupo="Robot")
 def _estado(idle, args):
     b = idle.backend
-    if not isinstance(b, BackendAce):
+    if Capacidad.CONTROLADOR not in b.capacidades:
         idle.mostrar(b.ejecutar("STATUS"))
         return
     idle.con_espera("Leyendo estado...", b.refrescar)
+    f = b.ficha()
     t = Table.grid(padding=(0, 2))
     t.add_column(style="dim")
     t.add_column()
     t.add_row("Conexión", f"{'REAL' if b.real else 'emulador'} {b.nombre}")
-    t.add_row("Robot", ESTADOS_ROBOT.get(b.estado, f"estado {b.estado}") if b.estado is not None else "?")
-    t.add_row("Velocidad", f"{b.velocidad:g}%" if b.velocidad is not None else "?")
-    t.add_row("Posición", b.fmt_pose(b.pose) if b.pose else "?")
+    t.add_row("Robot", f.estado)
+    t.add_row("Velocidad", f"{f.velocidad:g}%" if f.velocidad is not None else "?")
+    t.add_row("Posición", b.fmt_pose(f.pose) if f.pose else "?")
     idle.consola.print(idle.con_cubo(t, "feliz"))
 
 
 @comando("/alcance", "¿llega? sin moverse", args="x y z", grupo="Robot")
 def _alcance(idle, args):
-    b = _requiere_ace(idle)
+    b = _requiere_ace(idle, Capacidad.ALCANCE)
     if not b:
         return
     if len(args) not in (3, 6):
@@ -357,16 +329,13 @@ def _velocidad(idle, args):
     if len(args) != 1 or not args[0].isdigit() or not 1 <= int(args[0]) <= 100:
         idle.uso("/velocidad <1-100>")
         return
-    if isinstance(idle.backend, BackendAce):
-        pct = int(args[0])
-        if idle.backend.real and pct > VELOCIDAD_REAL_SIN_CONFIRMAR and not idle.confirmar(
-                f"¿Poner el ROBOT REAL al {pct}%?", f"más de {VELOCIDAD_REAL_SIN_CONFIRMAR} %"):
-            idle.consola.print("[dim]Velocidad sin cambios.[/]")
-            return
-        idle.backend.poner_velocidad(pct)
-        idle.consola.print(f"[green]Velocidad del monitor: {args[0]}%[/]")
-    else:
-        idle.mostrar(idle.backend.ejecutar(f"SPEED {args[0]}"))
+    pct = int(args[0])
+    if idle.backend.real and pct > VELOCIDAD_REAL_SIN_CONFIRMAR and not idle.confirmar(
+            f"¿Poner el ROBOT REAL al {pct}%?", f"más de {VELOCIDAD_REAL_SIN_CONFIRMAR} %"):
+        idle.consola.print("[dim]Velocidad sin cambios.[/]")
+        return
+    idle.backend.poner_velocidad(pct)
+    idle.consola.print(f"[green]Velocidad del monitor: {args[0]}%[/]")
 
 
 @comando("/potencia", "alta potencia", args="on|off", grupo="Robot")
@@ -375,16 +344,13 @@ def _potencia(idle, args):
         idle.uso("/potencia on|off")
         return
     encender = args[0].lower() == "on"
-    if isinstance(idle.backend, BackendAce):
-        texto = idle.backend.potencia(encender)
-        idle.consola.print(Text(texto) if texto else f"[green]Potencia {'encendida' if encender else 'apagada'}.[/]")
-    else:
-        idle.mostrar(idle.backend.ejecutar("ENABLE POWER" if encender else "DISABLE POWER"))
+    texto = idle.backend.poner_potencia(encender)
+    idle.consola.print(Text(texto) if texto else f"[green]Potencia {'encendida' if encender else 'apagada'}.[/]")
 
 
 @comando("/parar", "detener lo que corre", grupo="Movimiento")
 def _parar(idle, args):
-    b = _requiere_ace(idle)
+    b = _requiere_ace(idle, Capacidad.DETENER)
     if b:
         b.detener()
         idle.consola.print("[yellow]ABORT 0: se detiene al terminar el movimiento actual.[/]")
@@ -392,7 +358,7 @@ def _parar(idle, args):
 
 @comando("/panico", "PANIC: parar todo ya", grupo="Programas")
 def _panico(idle, args):
-    b = _requiere_ace(idle)
+    b = _requiere_ace(idle, Capacidad.PANICO)
     if b:
         b.panico()
         idle.mostrar_error("PANIC: robots detenidos (la potencia sigue encendida).")
@@ -405,7 +371,7 @@ def _panico(idle, args):
          args="[nombre]", grupo="Programas")
 def _programa(idle, args):
     b = idle.backend
-    if not hasattr(b, "guardar_programa"):
+    if Capacidad.PROGRAMAS not in b.capacidades:
         idle.mostrar_error("Este backend no maneja programas.")
         return
     if not args:
@@ -416,7 +382,7 @@ def _programa(idle, args):
         return
 
     nombre = args[0]
-    if getattr(b, "real", False) and not idle.confirmar(
+    if b.real and not idle.confirmar(
             "¿Abrir el editor? Lo que guardes irá a la memoria del ROBOT REAL",
             "se pierde al reiniciarlo si no se guarda en su disco"):
         return
@@ -428,10 +394,7 @@ def _programa(idle, args):
         lineas = plantilla(nombre)
     # Un programa nuevo va a un módulo con su nombre (como hace ACE); uno existente se queda en el suyo
     modulo = args[1] if len(args) > 1 else (nombre if nuevo else None)
-    if isinstance(b, BackendAce):
-        destino = f"ACE · módulo {modulo or modulo_actual}"
-    else:
-        destino = "simulador"
+    destino = b.donde_programas(modulo or modulo_actual)
 
     def guardar(texto):
         problemas = revisar(texto)
@@ -463,7 +426,7 @@ def _listar_programas(idle, b):
     if not modulos:
         idle.consola.print(Text("No hay programas. Crea uno con /programa <nombre>.", style="yellow"))
         return
-    origen = "V+ Modules del controlador" if isinstance(b, BackendAce) else "Programas del simulador"
+    origen = b.titulo_programas()
     t = Table(title=origen, border_style="cyan", min_width=len(origen) + 4)
     t.add_column("Módulo", style="yellow")
     t.add_column("Programas")
@@ -490,11 +453,11 @@ def _cargar(idle, args):
     if not bloques:
         idle.mostrar_error("No encontré bloques .PROGRAM ... .END en el archivo.")
         return
-    if getattr(idle.backend, "real", False) and not idle.confirmar(
+    if idle.backend.real and not idle.confirmar(
             f"¿Cargar {len(bloques)} programa(s) en el ROBOT REAL?"):
         return
-    # Con ACE, todos los programas del archivo van a un módulo con el nombre del archivo
-    modulo = ruta.stem if isinstance(idle.backend, BackendAce) else None
+    # Con módulos (ACE), todos los programas del archivo van a uno con el nombre del archivo
+    modulo = ruta.stem if Capacidad.MODULOS in idle.backend.capacidades else None
     for bloque in bloques:
         lineas = bloque.splitlines()
         try:
@@ -512,15 +475,13 @@ def _cargar(idle, args):
 
 @comando("/guardar", "guardar los del simulador", args="archivo.v2", grupo="Programas")
 def _guardar(idle, args):
-    if not isinstance(idle.backend, Simulador):
+    if Capacidad.EXPORTAR not in idle.backend.capacidades:
         idle.consola.print("[yellow]/guardar funciona con el simulador. En el controlador usa STORE.[/]")
         return
     if not args:
         idle.uso("/guardar archivo.v2")
         return
-    partes = []
-    for nombre, lineas in sorted(idle.backend.programas.items()):
-        partes.append(f".PROGRAM {nombre.lower()}()\n" + "\n".join("    " + l for l in lineas) + "\n.END\n")
+    partes = idle.backend.exportar_programas()
     Path(args[0]).write_text("\n".join(partes), encoding="latin-1")
     idle.consola.print(f"[green]Guardados {len(partes)} programa(s) en {args[0]}[/]")
 

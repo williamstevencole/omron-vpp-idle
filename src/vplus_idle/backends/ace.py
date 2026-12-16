@@ -17,7 +17,7 @@ from omron_ace.identidad import IdRobot, articulaciones, con_limites_leidos, lim
 from omron_ace.programas import nombre_del_programa
 from omron_ace.vplus import ESTADOS_ROBOT, INSTRUCCIONES_PROGRAMA
 
-from .base import EstadoEnlace, FichaRobot, Resultado
+from .base import BackendBase, Capacidad, EstadoEnlace, FichaRobot, Resultado
 
 _log = logging.getLogger("vplus_idle.ace")
 
@@ -48,9 +48,14 @@ def _cerrar_abandonada(robot, nombre):
         _log.exception("No pude cerrar la conexión abandonada a %s", nombre)
 
 
-class BackendAce:
+class BackendAce(BackendBase):
     """Habla con un controlador eV+ (emulado o real) a través de AceRobot."""
 
+    capacidades = frozenset({
+        Capacidad.CONTROLADOR, Capacidad.PROGRAMAS, Capacidad.MODULOS, Capacidad.POSICIONES,
+        Capacidad.JOG_MUNDO, Capacidad.JOG_ARTICULAR, Capacidad.JOG_CONTINUO,
+        Capacidad.ALCANCE, Capacidad.DETENER, Capacidad.PANICO, Capacidad.FONDO,
+    })
     INTERVALO_POSE = 0.5  # s entre lecturas de posición para la barra de estado
 
     def __init__(self, ip="127.0.0.1", offset=2020, real=False, robot=1, timeout=15.0, tomar=True):
@@ -261,11 +266,6 @@ class BackendAce:
             partes.append(f"X{x:.1f} Y{y:.1f} Z{z:.1f}")
         return "  ".join(partes)
 
-    @staticmethod
-    def fmt_pose(p):
-        etiquetas = ["X", "Y", "Z", "y", "p", "r"]
-        return "  ".join(f"{e}={v:9.3f}" for e, v in zip(etiquetas, p))
-
     # -- comandos -------------------------------------------------------------
     def ejecutar(self, linea: str) -> Resultado:
         linea = linea.strip()
@@ -389,6 +389,12 @@ class BackendAce:
         self.robot.command("panic")
 
     # -- programas (backends.base.ConProgramas) ------------------------------
+    def donde_programas(self, modulo=None) -> str:
+        return f"ACE · módulo {modulo}"
+
+    def titulo_programas(self) -> str:
+        return "V+ Modules del controlador"
+
     def modulos(self) -> dict:
         return {m.nombre: self.robot.programs(m.nombre) for m in self.robot.modules()}
 
@@ -420,6 +426,11 @@ class BackendAce:
         self.juntas = tuple(self.robot.joints())
         self._lectura_ok()
         return self.juntas
+
+    def leer_posicion(self):
+        """Pose y articulaciones de ahora, sin esperar al hilo de vigilancia."""
+        self.pose = self.robot.where()
+        self.leer_juntas()
 
     @staticmethod
     def paso_jog(eje, velocidad):
@@ -498,7 +509,7 @@ class BackendAce:
         """ATTACH en la tarea 0; con descartar_detenido, antes saca un programa detenido (KILL 0)."""
         self.robot.take_robot(kill_stopped=descartar_detenido)
 
-    def potencia(self, encender: bool) -> str:
+    def poner_potencia(self, encender: bool) -> str:
         texto = self.robot.command("enable power" if encender else "disable power")
         self.refrescar()
         return texto

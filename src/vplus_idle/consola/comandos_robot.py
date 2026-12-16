@@ -10,7 +10,7 @@ from rich.text import Text
 
 from omron_ace.posiciones import es_nombre_valido
 
-from ..backends import BackendAce
+from ..backends import Capacidad
 from . import ejecucion
 from .comandos import comando
 from .jog import Jog
@@ -20,7 +20,7 @@ APROXIMACION_MM = 50   # /ir: altura de aproximación por defecto
 
 def _con_posiciones(idle):
     b = idle.backend
-    if hasattr(b, "posiciones"):
+    if Capacidad.POSICIONES in b.capacidades:
         return b
     idle.mostrar_error("Este backend no maneja posiciones.")
     return None
@@ -95,7 +95,7 @@ def _aqui(idle, args):
     if not nombre:
         return
     b.guardar_posicion(nombre)
-    pose = getattr(b, "pose", None)
+    pose = b.pose
     idle.consola.print(idle.con_cubo(f"{nombre} guardada" + (f": {b.fmt_pose(pose)}" if pose else ""),
                                      "listo", "green"))
 
@@ -154,19 +154,17 @@ def _jog(idle, args):
     if not idle.interactivo:
         idle.mostrar_error("/jog necesita una terminal interactiva (Windows Terminal o PowerShell).")
         return
-    real = getattr(b, "real", False)
-    if getattr(b, "en_fondo", None):
+    real = b.real
+    if b.en_fondo:
         idle.mostrar_error(f"{b.en_fondo} está corriendo. Detenlo con /parar antes de usar /jog.")
         return
     if real and not idle.confirmar("¿Mover el ROBOT REAL con el teclado?",
                                    "velocidad: % de la del monitor (/velocidad); Espacio para, Esc sale"):
         return
-    if isinstance(b, BackendAce):
-        try:
-            b.pose = b.robot.where()
-            b.leer_juntas()
-        except Exception:  # noqa: BLE001
-            pass
+    try:
+        b.leer_posicion()
+    except Exception:  # noqa: BLE001 - el jog arranca con la posición en caché
+        pass
     idle.cubo.poner("trabajando")
     # En el área izquierda, bajo la franja de Cubo y con el panel del robot a la vista
     # (sin pantalla, el jog abre su propia aplicación)
@@ -175,10 +173,9 @@ def _jog(idle, args):
     if panel.aviso:
         idle.consola.print(f"[red]{escape(panel.aviso)}[/]")
     idle.cubo.poner("listo" if n else "normal")
-    pose = getattr(b, "pose", None)
-    juntas = getattr(b, "juntas", None)
+    pose, juntas = b.pose, b.juntas
     idle.consola.print(f"[dim]Jog terminado: {n} movimiento(s).[/]" +
-                       (f" [green]{b.fmt_pose(pose)}[/]" if pose and hasattr(b, "fmt_pose") else ""))
+                       (f" [green]{b.fmt_pose(pose)}[/]" if pose else ""))
     if juntas:
         idle.consola.print("[green]" + "  ".join(f"J{i}={v:.3f}" for i, v in enumerate(juntas, 1)) + "[/]")
 
@@ -192,7 +189,7 @@ def _correr(idle, args):
         idle.uso("/correr <programa>")
         return
     b = idle.backend
-    if not isinstance(b, BackendAce):
+    if Capacidad.FONDO not in b.capacidades:
         # El simulador ejecuta los programas al instante: no hace falta el segundo plano
         _ejecutar(idle, f"EXECUTE {args[0]}")
         return

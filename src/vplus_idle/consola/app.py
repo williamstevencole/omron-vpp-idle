@@ -25,7 +25,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .. import __version__, registro
-from ..backends import Simulador
+from ..backends import fabrica
 from ..mascota import Cubo
 from . import ejecucion
 from .comandos import ejecutar_comando
@@ -72,7 +72,7 @@ class IDLE:
         input/output: los de prompt_toolkit (las pruebas usan una tubería)."""
         self.consola = Console(highlight=False)
         self.cubo = Cubo()
-        self.backend = Simulador()
+        self.backend = fabrica.simulador()
         self.inicio = None  # comando / a correr después del banner (--ace / --real)
         self.interactivo = sys.stdin.isatty() if interactivo is None else interactivo
         self.pantalla = None
@@ -93,13 +93,11 @@ class IDLE:
         self.cerrar_backend()
         self.backend = nuevo
         self.cubo.conexion = conexion
-        if hasattr(nuevo, "al_imprimir"):   # tiempo real: TYPE de los programas y fin de /correr
-            nuevo.al_imprimir = self._salida_de_programa
-            nuevo.al_terminar = self._fin_de_programa
+        nuevo.al_imprimir = self._salida_de_programa   # tiempo real: TYPE de los programas
+        nuevo.al_terminar = self._fin_de_programa      # y fin de /correr
 
     def cerrar_backend(self):
-        if hasattr(self.backend, "cerrar"):
-            self.backend.cerrar()
+        self.backend.cerrar()
 
     # -- tiempo real ---------------------------------------------------------
     def en_vivo(self, renderable):
@@ -259,7 +257,7 @@ class IDLE:
     def confirmar_en_real(self, linea: str) -> bool:
         """Con el robot real, EXECUTE pide confirmación: corre un programa entero."""
         partes = linea.split(None, 1)
-        if not (getattr(self.backend, "real", False) and partes and partes[0].upper() == "EXECUTE"):
+        if not (self.backend.real and partes and partes[0].upper() == "EXECUTE"):
             return True
         vel = self.backend.velocidad
         texto = (f"¿Ejecutar {partes[1] if len(partes) > 1 else ''} en el ROBOT REAL"

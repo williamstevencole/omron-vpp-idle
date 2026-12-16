@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from omron_ace.identidad import articulaciones
 
-from ..base import EstadoEnlace, FichaRobot, Resultado
+from ..base import BackendBase, Capacidad, EstadoEnlace, FichaRobot, Resultado
 from .expresiones import evaluar
 
 
@@ -20,7 +20,7 @@ INSTR_MOVIMIENTO = {"MOVE", "MOVES", "APPRO", "APPROS", "DEPART", "DEPARTS", "RE
 
 
 @dataclass
-class Simulador:
+class Simulador(BackendBase):
     nombre: str = "SIM"
     pose: list = field(default_factory=lambda: [0.0, 400.0, 300.0, 0.0, 180.0, 0.0])
     juntas: list = field(default_factory=lambda: [0.0, -90.0, 180.0, 0.0, 0.0, 0.0])  # sin cinemática
@@ -31,6 +31,12 @@ class Simulador:
     potencia: bool = False
     pinza_abierta: bool = True
     tiempo_real: bool = False  # si True, DELAY realmente espera
+
+    capacidades = frozenset({
+        Capacidad.PROGRAMAS, Capacidad.EXPORTAR, Capacidad.POSICIONES,
+        Capacidad.JOG_MUNDO, Capacidad.JOG_ARTICULAR, Capacidad.JOG_CONTINUO,
+    })
+    _articulaciones = None     # las de articulaciones = [...]; si no, ±LIMITE_JUNTAS
 
     # -- utilidades ---------------------------------------------------------
     @staticmethod
@@ -60,6 +66,26 @@ class Simulador:
         """El simulador vive en memoria: sus datos siempre están al día."""
         return EstadoEnlace()
 
+    @property
+    def articulaciones(self) -> list:
+        if self._articulaciones is not None:
+            return self._articulaciones
+        return articulaciones("", len(self.juntas), [(-self.LIMITE_JUNTAS, self.LIMITE_JUNTAS)] * len(self.juntas))
+
+    @articulaciones.setter
+    def articulaciones(self, valor):
+        self._articulaciones = valor
+
+    def nombres_conocidos(self) -> list:
+        return list(self.ubicaciones) + list(self.programas) + list(self.variables)
+
+    def poner_velocidad(self, pct):
+        self.velocidad = float(pct)
+
+    def poner_potencia(self, encender) -> str:
+        r = self.ejecutar("ENABLE POWER" if encender else "DISABLE POWER")
+        return r.texto
+
     def estado_corto(self) -> str:
         return f"SIM  pot:{'ON' if self.potencia else 'off'}  vel:{self.velocidad:g}%"
 
@@ -74,8 +100,7 @@ class Simulador:
             velocidad=self.velocidad,
             pose=tuple(self.pose),
             juntas=tuple(self.juntas),
-            articulaciones=articulaciones("", len(self.juntas),
-                                          [(-self.LIMITE_JUNTAS, self.LIMITE_JUNTAS)] * len(self.juntas)),
+            articulaciones=self.articulaciones,
             origen_limites="del simulador",
             nota="Sin cinemática: las articulaciones solo cambian con /jog articular, "
                  "no siguen a los MOVE.",
@@ -306,6 +331,16 @@ class Simulador:
 
     # -- programas (backends.base.ConProgramas) ------------------------------
     MODULO = "simulador"  # el simulador no tiene módulos: todos los programas van en uno
+
+    def donde_programas(self, modulo=None) -> str:
+        return "simulador"
+
+    def titulo_programas(self) -> str:
+        return "Programas del simulador"
+
+    def exportar_programas(self) -> list:
+        return [f".PROGRAM {nombre.lower()}()\n" + "\n".join("    " + l for l in lineas) + "\n.END\n"
+                for nombre, lineas in sorted(self.programas.items())]
 
     def modulos(self) -> dict:
         return {self.MODULO: sorted(p.lower() for p in self.programas)} if self.programas else {}

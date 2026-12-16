@@ -2,7 +2,6 @@
 
 from prompt_toolkit.completion import Completer, Completion
 
-from ..backends import Simulador
 from ..lenguaje import TODAS
 from .comandos import entradas
 
@@ -36,10 +35,7 @@ class CompletadorVPlus(Completer):
         if palabra.startswith("/") and documento.text_before_cursor.lstrip() == palabra:
             yield from completar_comando(palabra)
             return
-        candidatos = list(TODAS)
-        b = self.idle.backend
-        if isinstance(b, Simulador):
-            candidatos += list(b.ubicaciones) + list(b.programas) + list(b.variables)
+        candidatos = list(TODAS) + list(self.idle.backend.nombres_conocidos())
         p = palabra.upper()
         for c in sorted(set(candidatos)):
             if c.startswith(p) and c != p:

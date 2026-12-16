@@ -113,8 +113,8 @@ def _es_movimiento(texto):
 
 def _pose(idle):
     b = idle.backend
-    f = b.ficha() if hasattr(b, "ficha") else None
-    if not f or not getattr(f, "pose", None) or len(f.pose) < 3:
+    f = b.ficha()
+    if len(f.pose) < 3:
         return ""
     x, y, z = f.pose[:3]
     return f"X {x:.2f}   Y {y:.2f}   Z {z:.2f}"

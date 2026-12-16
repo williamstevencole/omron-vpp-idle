@@ -75,7 +75,7 @@ def panel_ficha(f):
         partes.append(_tabla_juntas(f))
         arts = f.articulaciones
         if any(a.minimo is not None or a.maximo is not None for a in arts):
-            origen = getattr(f, "origen_limites", "")
+            origen = f.origen_limites
             partes.append(Text(f"Límites {origen}." if origen else "Límites de origen desconocido.",
                                style="dim italic"))
     else:

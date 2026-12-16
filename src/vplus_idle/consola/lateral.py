@@ -17,7 +17,7 @@
 
 Se redibuja varias veces por segundo, así que solo usa valores en caché del backend
 (ficha()), nunca consulta al controlador: los límites se leen una vez al conectar y la
-posición la actualiza el hilo de BackendAce cada medio segundo.
+posición la actualiza el hilo del backend cada medio segundo.
 
 Si el backend avisa que el enlace falló (estado_enlace.vencido: la última lectura falló
 o hace más de ~2 s que no hay una buena), los valores se atenúan y aparece
@@ -147,7 +147,7 @@ def enlace_vencido(b):
     """El EstadoEnlace del backend si sus datos están viejos; None si están al día
     (o si el backend no sabe decirlo)."""
     try:
-        enlace = getattr(b, "estado_enlace", None)
+        enlace = b.estado_enlace
     except Exception:  # noqa: BLE001 - el panel nunca debe caerse por esto
         return None
     return enlace if enlace is not None and enlace.vencido else None
@@ -180,7 +180,7 @@ def _conexion(l, f, b):
     else:
         llenas, vacias = _barra(f.velocidad, max(5, min(20, util - 11 - 6)))
         l.linea((_SECUNDARIO, "Velocidad  "), (_TEXTO, llenas), (_VACIO, vacias), (_TEXTO, f" {f.velocidad:g} %"))
-    fondo = getattr(b, "en_fondo", None)
+    fondo = b.en_fondo
     if fondo:
         l.linea((_SECUNDARIO, "Corriendo  "), (_AVISO, _cortar(fondo, util - 11)))
 
@@ -235,18 +235,13 @@ def panel_lateral(idle, columnas=None) -> list:
     """Fragmentos (estilo, texto) de prompt_toolkit para un panel de 'columnas' de ancho."""
     l = _Lineas(max(24, columnas or ANCHO_LATERAL))
     b = idle.backend
-    f = b.ficha() if hasattr(b, "ficha") else None
+    f = b.ficha()
 
-    if f is not None and f.conexion == "ROBOT REAL":
+    if f.conexion == "ROBOT REAL":
         resto = _mas_corto(l.ancho - _MARGEN - 1 - len("Robot real"),
                            "   velocidad limitada al 10 %", "  velocidad máx. 10 %")
         l.linea((f"{_FRANJA_REAL} bold", "Robot real"), (_FRANJA_REAL, resto), fondo=_FRANJA_REAL)
     l.blanco()
-
-    if f is None:
-        l.linea((_NEGRITA, "Conexión"))
-        l.linea((_TEXTO, _cortar(b.estado_corto(), l.ancho - _MARGEN - 1)))
-        return l.partes
 
     _placa(l, f)
     l.blanco()

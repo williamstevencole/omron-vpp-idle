@@ -9,7 +9,7 @@ from rich.console import Console
 
 from omron_ace.errores import VPlusError
 from omron_ace.posiciones import es_nombre_valido, leer_listl
-from vplus_idle.backends import Simulador
+from vplus_idle.backends import BackendBase, Capacidad, Simulador
 from vplus_idle.consola import IDLE
 from vplus_idle.consola.comandos import AYUDA_COMANDOS, ejecutar_comando
 from vplus_idle.consola.jog import Jog
@@ -196,8 +196,10 @@ def test_jog_pasos_con_ace_usa_drive(backend_ace, robot_falso):
 
 
 # -- modo continuo (por defecto) ---------------------------------------------
-class JogFalso:
+class JogFalso(BackendBase):
     """Registra las llamadas del jog continuo, como las haría el controlador."""
+
+    capacidades = frozenset({Capacidad.JOG_CONTINUO, Capacidad.JOG_MUNDO})
 
     def __init__(self, falla=None):
         self.llamadas, self.falla, self.pose = [], falla, (0.0,) * 6
