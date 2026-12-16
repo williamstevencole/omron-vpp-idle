@@ -27,12 +27,16 @@ omron-vpp-idle/
 │       │   ├── app.py        El bucle: leer → decidir → mostrar
 │       │   ├── comandos.py   Los comandos / (registro con decorador: args y grupo de /ayuda)
 │       │   ├── comandos_robot.py  /puntos, /aqui, /punto, /ir, /jog, /correr
-│       │   ├── pantalla.py   Pantalla completa: franja, salida, prompt y diálogos (70 %) y panel lateral (30 %); los comandos corren en un hilo
+│       │   ├── pantalla.py   Pantalla completa: franja, salida y prompt (70 %) y panel lateral (30 %); los comandos corren en un hilo
+│       │   ├── salida.py     Búfer de lo impreso con rich: se vuelve a acomodar al ancho de la salida
+│       │   ├── dialogos.py   Lo que el hilo de trabajo pide: elegir(), preguntar() y en_area(vista)
+│       │   ├── recuadro.py   El recuadro del prompt y su texto gris
 │       │   ├── banda.py      Franja fija de arriba: Cubo, qué está pasando y la torre de luces
 │       │   ├── lateral.py    Panel lateral con el robot en vivo y sus articulaciones con límites
 │       │   ├── ficha.py      Ficha del robot (/robot)
 │       │   ├── articulaciones.py  Cómo se muestra una articulación (valor, límites, fuera de rango, regla): panel, jog y ficha
-│       │   ├── jog.py        Panel del jog con las flechas
+│       │   ├── jog.py        Jog: estado, modos, hilos y llamadas al backend
+│       │   ├── jog_vista.py  Jog: el dibujo del área y sus teclas
 │       │   ├── ejecucion.py  Correr V+ en un hilo, animación y Ctrl+C
 │       │   ├── completado.py Autocompletado y menú de comandos al escribir /
 │       │   ├── selector.py   Menú de opciones con flechas (Sí / No, a qué conectarse)

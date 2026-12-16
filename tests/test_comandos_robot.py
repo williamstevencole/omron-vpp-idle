@@ -13,6 +13,7 @@ from vplus_idle.backends import BackendBase, Capacidad, Simulador
 from vplus_idle.consola import IDLE
 from vplus_idle.consola.comandos import ejecutar_comando, entradas
 from vplus_idle.consola.jog import Jog
+from vplus_idle.consola.jog_vista import dibujar
 from vplus_idle.vistas import EstadoBanda
 
 
@@ -274,7 +275,7 @@ def test_jog_continuo_no_disponible_pasa_a_pasos():
     j.pulsar("dx", 1)                       # ahora es un paso de 1 mm
     assert b.llamadas == [("terminar",), ("paso", {"dx": 1})]   # devolvió el robot y siguió en pasos
     j.mensaje = ("ok", "J1 -5")             # el aviso no se borra al mover
-    assert ("class:jog-error", j.aviso) in j._dibujar()
+    assert ("class:jog-error", j.aviso) in dibujar(j)
     b.falla = None
     j.continuo_posible and setattr(j, "continuo", True)
     j.aviso, j._usado = "", False           # lo que hace M: reintentar
@@ -455,7 +456,7 @@ def test_programa_idle_jog_es_valido():
 
 
 def _texto(j):
-    return "".join(t for _, t in j._dibujar())
+    return "".join(t for _, t in dibujar(j))
 
 
 def test_jog_dibuja_articulaciones_y_resalta_la_elegida():
@@ -463,13 +464,13 @@ def test_jog_dibuja_articulaciones_y_resalta_la_elegida():
     texto = _texto(j)
     assert "Tab  Articular  Mundo" in texto and "M  Continuo  Pasos" in texto
     assert "+/- Velocidad  10  20  35  50  75  100  %" in texto
-    assert ("class:jog-nivel-elegido", " 10 ") in j._dibujar()
-    assert ("class:jog-opcion-elegida", " Articular ") in j._dibujar()
+    assert ("class:jog-nivel-elegido", " 10 ") in dibujar(j)
+    assert ("class:jog-opcion-elegida", " Articular ") in dibujar(j)
     assert "J6" in texto and "1-6 articulación" in texto and "Tab mundo" in texto
     assert "Esc volver a la consola" in texto and "Espacio para en seco" in texto
     assert "ACE" not in texto and "vel:" not in texto     # el estado lo muestra el panel lateral
     j.elegir_junta(3)
-    dibujo = j._dibujar()
+    dibujo = dibujar(j)
     assert ("class:jog-fila class:jog-numero-elegido", " 3 ") in dibujo
     assert ("class:jog-fila class:jog-caja-elegida", "┌───┐") in dibujo
     assert ("class:jog-fila class:jog-acento", "▎") in dibujo
@@ -513,7 +514,7 @@ def test_jog_dibuja_la_regla_con_los_limites_y_la_aguja():
 def test_jog_marca_en_rojo_lo_que_esta_fuera_de_los_limites():
     sim = _con_limites()
     sim.juntas[0] = 150.0                     # J1 va de -140 a 140
-    frag = panel(sim)._dibujar()
+    frag = dibujar(panel(sim))
     fuera = [t for e, t in frag if "jog-fuera" in e]
     assert "150.00 ° " in fuera and "┃" in fuera
     assert not any("jog-fuera" in e and "-75" in t for e, t in frag)   # J2 está dentro
@@ -536,7 +537,7 @@ def test_jog_mientras_se_mueve_dice_que_y_con_que_tecla():
     j = panel(Simulador(potencia=True))
     j.elegir_junta(4)
     j.moviendo, j.tecla = True, ("j4", 1)
-    assert ("class:jog-moviendo", "▲ J4 +  moviendo mientras mantengas ↑") in j._dibujar()
+    assert ("class:jog-moviendo", "▲ J4 +  moviendo mientras mantengas ↑") in dibujar(j)
     assert j.banda() == EstadoBanda("trabajando", "Jog articular, continuo", "Moviendo J4 en +",
                                     "Suelta la tecla para parar.")
     j.articular, j.tecla = False, ("dz", -1)
@@ -570,7 +571,7 @@ def test_jog_con_robot_de_4_articulaciones(backend_ace):
     backend_ace.leer_juntas()
     j = panel(backend_ace)
     assert j.n_juntas == 4
-    texto = "".join(t for _, t in j._dibujar())
+    texto = "".join(t for _, t in dibujar(j))
     assert "1-4 articulación" in texto and "J5" not in texto
 
 
