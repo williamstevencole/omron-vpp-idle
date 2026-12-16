@@ -624,15 +624,13 @@ class Pantalla:
             self._en_el_bucle(cerrar)
 
         def cerrar():
+            # Solo quitar la vista: al_cerrar (que puede tardar, p. ej. el jog para sus
+            # hilos y al robot) corre después en el hilo de trabajo, no en el bucle
             try:
-                if hasattr(vista, "al_cerrar"):
-                    vista.al_cerrar()
-            except Exception as e:  # noqa: BLE001 - se relanza en el hilo de trabajo
-                caja["e"] = e
-            finally:
                 self._vista = None
                 self.app.layout.focus(self._prompt_control)
                 self.app.invalidate()
+            finally:
                 listo.set()
 
         def abrir():
@@ -650,6 +648,7 @@ class Pantalla:
                     self.app.layout.focus(self._ancla)
                 if hasattr(vista, "al_abrir"):
                     vista.al_abrir()
+                caja["abierta"] = True
                 self.app.invalidate()
             except BaseException as e:  # noqa: BLE001 - se relanza en el hilo de trabajo
                 caja["e"], caja["cerrando"] = e, True
@@ -659,6 +658,12 @@ class Pantalla:
 
         self._en_el_bucle(abrir)
         listo.wait()
+        # La vista ya salió del área: lo que tarde al_cerrar no congela la pantalla
+        if caja.get("abierta") and hasattr(vista, "al_cerrar"):
+            try:
+                vista.al_cerrar()
+            except Exception as e:  # noqa: BLE001 - se relanza abajo
+                caja.setdefault("e", e)
         if "e" in caja:
             raise caja["e"]
         return caja.get("r")

@@ -113,7 +113,12 @@ def pantalla_de(request):
         if p._vista:
             p._vista[0].al_terminar(None)
         entrada.send_text("\x04")
-        hilo.join(5)
+        hilo.join(2)
+        if hilo.is_alive() and p.app.loop:
+            # Ctrl+D no sale si la prueba dejó texto en la entrada
+            p.app.loop.call_soon_threadsafe(p.app.exit)
+            hilo.join(5)
+        assert not hilo.is_alive()
 
 
 def _redibujar(p):
@@ -254,3 +259,94 @@ def test_en_area_sin_pantalla_corre_la_vista():
             return 42
 
     assert idle.en_area(Sola()) == 42
+
+
+class VistaLenta(VistaFalsa):
+    """Su al_cerrar tarda (como el jog parando sus hilos y al robot)."""
+
+    def __init__(self, pantalla):
+        super().__init__()
+        self.p = pantalla
+        self.cierre = {}
+
+    def al_cerrar(self):
+        self.cierre["hilo"] = threading.current_thread()
+        self.cierre["vista_fuera"] = self.p._vista is None
+        time.sleep(0.5)
+        self.cierre["fin"] = time.time()
+        super().al_cerrar()
+
+
+def test_al_cerrar_corre_fuera_del_bucle_y_no_congela(pantalla_de):
+    idle, entrada, _ = pantalla_de
+    p = idle.pantalla
+    vista, caja = VistaLenta(p), {}
+
+    def abrir():
+        caja["r"] = idle.en_area(vista)
+        caja["vuelta"] = time.time()
+
+    hilo = threading.Thread(target=abrir, daemon=True)
+    hilo.start()
+    time.sleep(0.3)
+    entrada.send_text("q")
+    time.sleep(0.2)                 # al_cerrar está durmiendo: la pantalla sigue viva
+    entrada.send_text("SPEED")
+    time.sleep(0.15)
+    assert hilo.is_alive() and p.entrada.text == "SPEED"
+    hilo.join(3)
+    assert caja["r"] == "hecho" and vista.eventos[-1] == "cerrar"
+    assert vista.cierre["hilo"] is hilo                 # en el hilo que esperaba la vista
+    assert vista.cierre["vista_fuera"]                  # primero se quita, después al_cerrar
+    assert caja["vuelta"] >= vista.cierre["fin"]        # y en_area vuelve al final
+
+
+def test_ctrl_c_en_el_editor_sale_como_ctrl_q(pantalla_de):
+    from vplus_idle.editor import Editor
+
+    idle, entrada, _ = pantalla_de
+    p = idle.pantalla
+    editor, caja = Editor("pick", [".PROGRAM pick()", ".END"], lambda l: []), {}
+    hilo = threading.Thread(target=lambda: caja.setdefault("r", idle.en_area(editor)), daemon=True)
+    hilo.start()
+    time.sleep(0.3)
+    entrada.send_text("x")
+    time.sleep(0.1)
+    entrada.send_text("\x03")      # con cambios: pregunta, no cierra
+    time.sleep(0.2)
+    assert hilo.is_alive() and p._vista is not None
+    assert editor.banda()["titular"] == "¿Salir sin guardar?"
+    entrada.send_text("\x03")      # el segundo sale sin guardar, con resultado
+    hilo.join(3)
+    r = caja["r"]
+    assert r is not None and not r.guardado and r.lineas[0] == "x.PROGRAM pick()"
+
+
+def test_ctrl_s_en_la_pantalla_guarda_sin_congelarla(pantalla_de):
+    from vplus_idle.editor import Editor
+
+    idle, entrada, _ = pantalla_de
+    p = idle.pantalla
+    guardados = []
+
+    def lento(lineas):
+        time.sleep(0.5)
+        guardados.append(lineas)
+        return []
+
+    editor, caja = Editor("pick", [".PROGRAM pick()", ".END"], lento), {}
+    hilo = threading.Thread(target=lambda: caja.setdefault("r", idle.en_area(editor)), daemon=True)
+    hilo.start()
+    time.sleep(0.3)
+    entrada.send_text("x\x13")
+    time.sleep(0.15)
+    assert editor.guardando and editor.mensaje == "Guardando…"
+    entrada.send_text("y")          # se puede seguir escribiendo mientras se guarda
+    time.sleep(0.15)
+    assert editor.texto.text.startswith("xy")
+    time.sleep(0.5)
+    assert not editor.guardando and guardados == [["x.PROGRAM pick()", ".END"]]
+    assert editor.modificado         # la "y" llegó después de lo que se guardó
+    entrada.send_text("\x11\x11")
+    hilo.join(3)
+    assert caja["r"].guardado
