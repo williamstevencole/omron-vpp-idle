@@ -18,6 +18,11 @@
 Se redibuja varias veces por segundo, así que solo usa valores en caché del backend
 (ficha()), nunca consulta al controlador: los límites se leen una vez al conectar y la
 posición la actualiza el hilo de BackendAce cada medio segundo.
+
+Si el backend avisa que el enlace falló (estado_enlace.vencido: la última lectura falló
+o hace más de ~2 s que no hay una buena), los valores se atenúan y aparece
+"Sin datos hace N s" con el error corto: lo que se ve es la última posición conocida,
+no la de ahora.
 """
 
 ANCHO_LATERAL = 34          # el mínimo; la pantalla le da ~30 % del ancho
@@ -138,6 +143,30 @@ def _barra(velocidad, ancho):
     return "█" * llenas, "░" * (ancho - llenas)
 
 
+def enlace_vencido(b):
+    """El EstadoEnlace del backend si sus datos están viejos; None si están al día
+    (o si el backend no sabe decirlo)."""
+    try:
+        enlace = getattr(b, "estado_enlace", None)
+    except Exception:  # noqa: BLE001 - el panel nunca debe caerse por esto
+        return None
+    return enlace if enlace is not None and enlace.vencido else None
+
+
+def aviso_sin_datos(enlace):
+    """'Sin datos hace 5 s' / 'Sin datos del controlador'."""
+    if enlace.hace is None:
+        return "Sin datos del controlador"
+    return f"Sin datos hace {enlace.hace:.0f} s"
+
+
+def _sin_datos(l, enlace):
+    util = l.ancho - _MARGEN - 1
+    l.linea((_AVISO, "▲ "), (_AVISO, _cortar(aviso_sin_datos(enlace), util - 2)))
+    if enlace.error:
+        l.linea((_TENUE, "  " + _cortar(enlace.error, util - 2)))
+
+
 def _conexion(l, f, b):
     color, nombre = CONEXIONES.get(f.conexion, ("#9a9c94", f.conexion))
     util = l.ancho - _MARGEN - 1
@@ -156,7 +185,10 @@ def _conexion(l, f, b):
         l.linea((_SECUNDARIO, "Corriendo  "), (_AVISO, _cortar(fondo, util - 11)))
 
 
-def _articulaciones(l, f):
+def _articulaciones(l, f, viejo=False):
+    """viejo: los datos no están al día; los valores y la aguja van atenuados."""
+    valor_ok = _TENUE if viejo else _TEXTO
+    aguja_ok = _TENUE if viejo else _NEGRITA
     util = l.ancho - _MARGEN - 1
     ancho_regla = util - _SANGRIA_REGLA
     arts = f.articulaciones
@@ -174,18 +206,19 @@ def _articulaciones(l, f):
         if con_regla:
             antes, despues, fuera = regla(v, art.minimo, art.maximo, ancho_regla)
         l.linea((_NEGRITA, nombre + " "), (_SECUNDARIO, _cortar(corto, hueco - 1).ljust(max(0, hueco))),
-                (_FUERA if fuera else _TEXTO, valor))
+                (_FUERA if fuera and not viejo else valor_ok, valor))
         if con_regla:
             sangria = " " * _SANGRIA_REGLA
-            l.linea((_REGLA, sangria + antes), (_FUERA if fuera else _NEGRITA, "┃"), (_REGLA, despues))
+            l.linea((_REGLA, sangria + antes), (_FUERA if fuera and not viejo else aguja_ok, "┃"), (_REGLA, despues))
             mn, mx = _numero(art.minimo, unidad), _numero(art.maximo, unidad)
             l.linea((_TENUE, sangria + mn + " " * max(1, ancho_regla - len(mn) - len(mx)) + mx))
     if f.nota:
         l.linea((f"{_TENUE} italic", "(sin cinemática)"))
 
 
-def _efector(l, f):
-    """Dos valores por línea: X yaw, Y pitch, Z roll."""
+def _efector(l, f, viejo=False):
+    """Dos valores por línea: X yaw, Y pitch, Z roll. viejo: atenuados."""
+    valor = _TENUE if viejo else _TEXTO
     util = l.ancho - _MARGEN - 1
     mitad = util // 2
     l.linea((_NEGRITA, "Efector"))
@@ -194,7 +227,7 @@ def _efector(l, f):
         trozos = []
         for j in (i, i + filas):
             if j < len(f.pose):
-                trozos += [(_SECUNDARIO, f"{ETIQUETAS_POSE[j]:<5}"), (_TEXTO, f"{f.pose[j]:>{mitad - 6}.2f} ")]
+                trozos += [(_SECUNDARIO, f"{ETIQUETAS_POSE[j]:<5}"), (valor, f"{f.pose[j]:>{mitad - 6}.2f} ")]
         l.linea(*trozos)
 
 
@@ -218,12 +251,15 @@ def panel_lateral(idle, columnas=None) -> list:
     _placa(l, f)
     l.blanco()
     _conexion(l, f, b)
+    enlace = enlace_vencido(b)
+    if enlace is not None:
+        _sin_datos(l, enlace)
     if f.juntas:
         l.blanco()
-        _articulaciones(l, f)
+        _articulaciones(l, f, viejo=enlace is not None)
     if f.pose:
         l.blanco()
-        _efector(l, f)
+        _efector(l, f, viejo=enlace is not None)
     l.blanco()
     l.linea((_TENUE, _mas_corto(l.ancho - _MARGEN - 1, "/robot muestra la ficha completa", "/robot: ficha completa")))
     return l.partes

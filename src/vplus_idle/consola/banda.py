@@ -17,6 +17,9 @@ No se desplaza con la salida. Se redibuja varias veces por segundo, así que sol
 lee lo que ya está en memoria: el ánimo de Cubo, lo que corre en la pantalla, el
 último error y la ficha en caché del backend.
 
+Si el backend avisa que sus datos están viejos (estado_enlace.vencido), la posición
+se atenúa y la pista dice "Sin datos hace N s" con el error corto.
+
 Hay tres tamaños, según el alto de la terminal: grande (Cubo entero), cara (solo la
 pantalla de Cubo) y compacta (una línea).
 """
@@ -29,6 +32,8 @@ from prompt_toolkit.formatted_text import HTML, to_formatted_text
 from prompt_toolkit.utils import get_cwidth
 from rich.console import Console
 
+from .lateral import aviso_sin_datos, enlace_vencido
+
 GIRO = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
 FONDO_SALIDA = "#1c1f23"
@@ -36,6 +41,7 @@ TEXTO = "#e3e1d6"
 GRIS = "#9a9c94"
 TENUE = "#6c6f69"
 POSTE = "#3a3d42"
+AVISO = "#f2b300"        # datos viejos: el ámbar de la luz "trabajando"
 
 
 @dataclass(frozen=True)
@@ -75,6 +81,7 @@ class Estado:
     linea3: str     # una pista
     progreso: float = None   # 0..1: barra ━━━ debajo (un movimiento con datos)
     detalle: str = ""        # al lado de la barra, p. ej. "Z 191.2 → 150.0"
+    viejo: bool = False      # sin datos al día del controlador: linea2 atenuada, linea3 en ámbar
 
 
 def de_vista(datos):
@@ -141,12 +148,25 @@ def estado(idle, ocupado=None, comando=None, segundos=0.0, esperando=None):
         titular = f"Falló {comando}" if comando else "Algo salió mal"
         return Estado("error", titular, error[0] if error else "",
                       "Revisa el mensaje y vuelve a intentar.")
-    if animo in ("listo", "feliz"):
-        return Estado("listo", f"Hecho: {comando}" if comando else "Listo", _pose(idle),
-                      "Listo para el siguiente comando.")
     if animo == "durmiendo":
         return Estado("durmiendo", "Hasta luego", "", "")
+    sin_datos = _sin_datos(idle)
+    if animo in ("listo", "feliz"):
+        titular = f"Hecho: {comando}" if comando else "Listo"
+        if sin_datos:
+            return Estado("listo", titular, _pose(idle), sin_datos, viejo=True)
+        return Estado("listo", titular, _pose(idle), "Listo para el siguiente comando.")
+    if sin_datos:
+        return Estado("normal", "Esperando un comando", "", sin_datos, viejo=True)
     return Estado("normal", "Esperando un comando", "", "Escribe V+, o / para ver los comandos.")
+
+
+def _sin_datos(idle):
+    """'Sin datos hace 5 s: Connection lost' si el backend tiene datos viejos; "" si no."""
+    enlace = enlace_vencido(getattr(idle, "backend", None))
+    if enlace is None:
+        return ""
+    return aviso_sin_datos(enlace) + (f": {enlace.error}" if enlace.error else "")
 
 
 # -- cómo dibujarlo ----------------------------------------------------------------
@@ -235,8 +255,8 @@ def _textos(e, ancho, alto):
     bloque = [
         [(f"bold {tono.color}", _cortar(e.titular, ancho))],
         [("", " " * ancho)],
-        [(TEXTO, _cortar(e.linea2, ancho))],
-        [(GRIS, _cortar(e.linea3, ancho))],
+        [(TENUE if e.viejo else TEXTO, _cortar(e.linea2, ancho))],
+        [(AVISO if e.viejo else GRIS, _cortar(e.linea3, ancho))],
     ]
     if e.progreso is not None:
         bloque.append(_barra(e, ancho))
@@ -289,9 +309,9 @@ def _compacta(idle, e, ancho):
     libre = ancho - 1 - ancho_cara - 2 - 2 * len(LUCES) - 1   # lo que queda para los textos
     titular = _cortar(e.titular, min(get_cwidth(e.titular), max(0, libre)))
     resto = max(0, libre - get_cwidth(titular))
-    detalle = e.linea2.strip() or e.linea3
+    detalle = e.linea3 if e.viejo else (e.linea2.strip() or e.linea3)
     detalle = ("   " + _cortar(detalle, resto - 3)) if resto > 6 and detalle else " " * resto
-    return ([("", " ")] + cara + [("", "  "), (f"bold {tono.color}", titular), (GRIS, detalle)]
+    return ([("", " ")] + cara + [("", "  "), (f"bold {tono.color}", titular), (AVISO if e.viejo else GRIS, detalle)]
             + luces + [("", " ")])
 
 
