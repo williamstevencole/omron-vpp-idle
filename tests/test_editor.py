@@ -145,7 +145,7 @@ def test_vista_del_area():
 def pulsar(editor, tecla):
     """Corre el atajo de una tecla como lo haría la pantalla (sin aplicación)."""
     from prompt_toolkit.keys import Keys
-    nombre = {"c-s": Keys.ControlS, "c-q": Keys.ControlQ, "c-e": Keys.ControlE}[tecla]
+    nombre = {"c-s": Keys.ControlS, "c-q": Keys.ControlQ, "c-e": Keys.ControlE, "c-c": Keys.ControlC}[tecla]
     (atajo,) = [b for b in editor.teclas().bindings if b.keys == (nombre,)]
     atajo.handler(None)
 
@@ -252,3 +252,82 @@ def test_no_sugiere_nada_sin_una_palabra_empezada():
     for texto in ("", "    ", "SPEED 30\n    ", "MOVE p1, "):
         assert list(c.get_completions(Document(texto), evento)) == [], repr(texto)
     assert [x.text for x in c.get_completions(Document("    sp"), evento)] == ["SPEED"]
+
+
+# -- Ctrl+C sale como Ctrl+Q -------------------------------------------------------
+
+def test_ctrl_c_sale_como_ctrl_q():
+    editor = Editor("pick", list(PROGRAMA), lambda l: [])
+    resultados = []
+    editor.al_terminar = resultados.append
+    editor.texto.text = "x" + editor.texto.text
+    pulsar(editor, "c-c")           # con cambios, primero pregunta
+    assert resultados == [] and editor.banda()["titular"] == "¿Salir sin guardar?"
+    pulsar(editor, "c-c")
+    assert len(resultados) == 1 and resultados[0] is not None
+    assert not resultados[0].guardado and resultados[0].lineas[0] == "x.PROGRAM pick()"
+
+
+def test_ctrl_c_en_la_aplicacion_propia():
+    _, r = correr("\x03", lambda l: [])
+    assert r is not None and not r.guardado and r.lineas == PROGRAMA
+
+
+# -- guardar en otro hilo ------------------------------------------------------------
+
+def test_ctrl_s_guarda_en_otro_hilo_y_ctrl_q_espera():
+    import threading
+    import time
+
+    visto = {}
+
+    def lento(lineas):
+        visto["hilo"] = threading.current_thread()
+        visto["mensaje"], visto["guardando"] = editor_ref[0].mensaje, editor_ref[0].guardando
+        time.sleep(0.3)
+        return []
+
+    editor_ref = []
+    with create_pipe_input() as entrada:
+        entrada.send_text(";x" + CTRL_S + CTRL_Q)
+        editor = Editor("pick", list(PROGRAMA), lento, destino="prueba", input=entrada, output=DummyOutput())
+        editor_ref.append(editor)
+        r = editor.correr()
+    assert visto["hilo"] is not threading.main_thread()
+    assert visto["guardando"] and visto["mensaje"] == "Guardando…"
+    # el Ctrl+Q que llegó mientras se guardaba sale al terminar, ya guardado
+    assert r.guardado and r.lineas[0] == ";x.PROGRAM pick()"
+    assert not editor.guardando and editor.mensaje == "Guardado en prueba"
+
+
+def test_guardar_en_segundo_plano_sin_aplicacion_guarda_ya():
+    guardados = []
+    editor = Editor("pick", list(PROGRAMA), lambda l: guardados.append(l) or [])
+    editor.guardar_en_segundo_plano(None)
+    assert guardados == [PROGRAMA] and editor.guardado_alguna_vez and not editor.guardando
+
+
+def test_error_al_guardar_en_otro_hilo_no_sale_sin_preguntar():
+    def falla(lineas):
+        raise ValueError("La última línea debe ser .END")
+
+    # Un Ctrl+Q durante el guardado que falla solo pregunta; el segundo sale
+    editor, r = correr("x" + CTRL_S + CTRL_Q + CTRL_Q, falla)
+    assert not r.guardado and r.lineas[0] == "x.PROGRAM pick()"
+    assert editor.mensaje.startswith("Hay cambios sin guardar") or editor.mensaje.startswith("No se guardó")
+
+
+# -- /programa cuando la pantalla cierra el editor -------------------------------------
+
+def test_programa_con_el_editor_cerrado_sin_resultado():
+    from rich.console import Console
+
+    from vplus_idle.consola.app import IDLE
+
+    idle = IDLE(interactivo=False)
+    idle.consola = Console(record=True, width=120, force_terminal=False)
+    idle.interactivo = True
+    idle.en_area = lambda vista: None      # como Ctrl+C cuando la pantalla cierra la vista
+    idle.procesar("/programa nuevo")
+    texto = idle.consola.export_text()
+    assert "se cerró" in texto and "Traceback" not in texto and "NoneType" not in texto

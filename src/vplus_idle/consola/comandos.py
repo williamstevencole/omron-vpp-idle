@@ -446,6 +446,9 @@ def _programa(idle, args):
     idle.cubo.poner("normal")
     resultado = idle.en_area(Editor(nombre, lineas, guardar, destino=destino))
 
+    if resultado is None:   # la pantalla cerró el editor sin que saliera (p. ej. al cerrarse)
+        idle.consola.print(Text(f"{nombre}: el editor se cerró; lo no guardado se perdió.", style="yellow"))
+        return
     if not resultado.guardado:
         idle.consola.print(Text(f"{nombre}: sin cambios guardados.", style="dim"))
         return

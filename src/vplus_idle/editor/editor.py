@@ -12,10 +12,12 @@ Como vista del área, el Editor da contenedor(), teclas(), foco(), estilo() y ba
 guardar(lineas) -> las líneas con error (vacío si todo bien). Cada una puede ser un
 número de línea (desde 1) o un par (número, motivo) si se sabe por qué falló.
 Si guardar lanza una excepción, su mensaje se muestra y el texto no se pierde.
+Con Ctrl+S, guardar corre en otro hilo (puede ir por la red) y la barra dice "Guardando…".
 El editor no sabe nada de ACE: quien lo abre decide qué significa guardar.
 El aspecto (colores, margen, recuadros, barras) está en vista.py.
 """
 
+import threading
 from dataclasses import dataclass
 
 from prompt_toolkit.application import Application
@@ -78,6 +80,8 @@ class Editor:
         self.guardado_alguna_vez = False
         self.mensaje, self.estilo_mensaje = "", "barra"
         self._confirmar_salida = False
+        self.guardando = False      # hay un guardado en curso (en otro hilo)
+        self._pendientes = []       # Ctrl+Q / Ctrl+E que llegaron mientras se guardaba
         self._banda = None          # None: "Editando"; si no, lo último que pasó
         self.al_terminar = None     # lo asigna quien abre el editor (en_area o correr)
         self._input, self._output = input, output
@@ -150,39 +154,93 @@ class Editor:
         return f"Línea {n}: {codigo}" if codigo else f"Línea {n}"
 
     # -- acciones ------------------------------------------------------------
-    def guardar(self):
-        lineas = self.texto.text.split("\n")
+    def _intentar_guardar(self, texto):
+        """Llama a guardar_fn (puede tardar: va por la red). Devuelve ("ok", errores) o
+        ("excepcion", e). No toca el estado del editor: se puede correr en otro hilo."""
         try:
-            errores = self.guardar_fn(lineas)
+            return "ok", self.guardar_fn(texto.split("\n"))
         except Exception as e:  # noqa: BLE001 - se muestra en la barra
-            n = getattr(e, "lineno", None)  # SyntaxError dice en qué línea
+            return "excepcion", e
+
+    def _aplicar_guardado(self, texto, desenlace):
+        """Muestra cómo fue el guardado de 'texto' (lo que había al apretar Ctrl+S)."""
+        tipo, valor = desenlace
+        if tipo == "excepcion":
+            n = getattr(valor, "lineno", None)  # SyntaxError dice en qué línea
             donde = f" (línea {n})" if isinstance(n, int) else ""
-            motivo = getattr(e, "msg", None) or str(e)
+            motivo = getattr(valor, "msg", None) or str(valor)
             self._avisar(f"No se guardó{donde}: {motivo}", "barra.error")
             self._banda = self._decir("error", "No se guardó", f"{motivo}{donde}",
                                       "El texto sigue aquí: corrígelo y vuelve a guardar.")
             return False
-        self._guardado = self.texto.text
+        self._guardado = texto
         self.guardado_alguna_vez = True
-        self.errores, self.motivos = _separar_errores(errores)
-        if len(self.errores) == 1:
-            n = self.errores[0]
+        errores, motivos = _separar_errores(valor)
+        # Si se escribió mientras se guardaba, las marcas podrían no corresponder
+        self.errores, self.motivos = (errores, motivos) if self.texto.text == texto else ([], {})
+        if len(errores) == 1:
+            n = errores[0]
             detalle = self._detalle(n)
             self._avisar(f"Error de sintaxis en la línea {n}{': ' + detalle if detalle else ''}", "barra.aviso")
             self._banda = self._decir("error", "Guardado con un error", self._linea_en_banda(n),
                                       "Ctrl+E lleva a la línea.")
-        elif self.errores:
-            self._avisar(f"Errores de sintaxis en las líneas {', '.join(map(str, self.errores))}"
+        elif errores:
+            self._avisar(f"Errores de sintaxis en las líneas {', '.join(map(str, errores))}"
                          " (Ctrl+E va a cada una)", "barra.aviso")
-            self._banda = self._decir("error", f"Guardado con {len(self.errores)} errores",
-                                      f"Líneas {', '.join(map(str, self.errores))}", "Ctrl+E va a cada una.")
+            self._banda = self._decir("error", f"Guardado con {len(errores)} errores",
+                                      f"Líneas {', '.join(map(str, errores))}", "Ctrl+E va a cada una.")
         else:
             self._avisar(f"Guardado en {self.destino}" if self.destino else "Guardado", "barra.ok")
             self._banda = self._decir("listo", f"{self.titulo} guardado", self.destino,
                                       "Ctrl+Q vuelve a la consola.")
         return True
 
+    def guardar(self):
+        """Guarda ya, en este hilo (sin aplicación que mantener viva)."""
+        texto = self.texto.text
+        return self._aplicar_guardado(texto, self._intentar_guardar(texto))
+
+    def guardar_en_segundo_plano(self, app=None):
+        """Ctrl+S: guarda en otro hilo para que la pantalla no se congele mientras el
+        programa viaja al controlador. La barra dice "Guardando…" y, al terminar, cómo fue.
+        Sin aplicación corriendo, guarda en el momento."""
+        if self.guardando:
+            self._avisar("Ya se está guardando…", "barra.aviso")
+            return
+        loop = getattr(app, "loop", None) if app is not None else None
+        if loop is None or not getattr(app, "is_running", False):
+            self.guardar()
+            return
+        texto = self.texto.text
+        self.guardando = True
+        self._avisar("Guardando…", "barra")
+        self._banda = self._decir("pensando", f"Guardando {self.titulo}…", self.destino,
+                                  "Espera a que termine.")
+        app.invalidate()
+
+        def terminar(desenlace):
+            self.guardando = False
+            self._aplicar_guardado(texto, desenlace)
+            app.invalidate()
+            # Lo que se pidió mientras se guardaba (Ctrl+Q, Ctrl+E), en orden
+            pendientes, self._pendientes = self._pendientes, []
+            for accion in pendientes:
+                if accion() is True:   # el editor se cerró
+                    break
+
+        def trabajar():
+            desenlace = self._intentar_guardar(texto)
+            try:
+                loop.call_soon_threadsafe(terminar, desenlace)
+            except RuntimeError:   # el bucle ya se cerró: nadie a quien avisar
+                self.guardando = False
+
+        threading.Thread(target=trabajar, daemon=True).start()
+
     def ir_al_error(self):
+        if self.guardando:   # los errores llegan con el guardado
+            self._pendientes.append(self.ir_al_error)
+            return
         if not self.errores:
             self._avisar("No hay líneas con error", "barra")
             return
@@ -196,24 +254,31 @@ class Editor:
             self._banda = dict(self._banda, linea2=self._linea_en_banda(siguiente))
 
     def salir(self):
+        """Ctrl+Q (y Ctrl+C). Devuelve True si el editor se cerró."""
+        if self.guardando:   # se sale (o se pregunta) cuando termine de guardar
+            self._pendientes.append(self.salir)
+            self._avisar("Guardando…: se sale al terminar", "barra")
+            return False
         if self.modificado and not self._confirmar_salida:
             self._confirmar_salida = True
             self._avisar("Hay cambios sin guardar: Ctrl+Q otra vez para salir sin guardar, Ctrl+S para guardar",
                          "barra.aviso")
             self._banda = self._decir("pensando", "¿Salir sin guardar?", f"{self.titulo} tiene cambios sin guardar.",
                                       "Ctrl+Q otra vez sale; Ctrl+S guarda.")
-            return
+            return False
         resultado = ResultadoEditor(self.guardado_alguna_vez, self.texto.text.split("\n"))
         if self.al_terminar is not None:
             self.al_terminar(resultado)
+        return True
 
     # -- teclas --------------------------------------------------------------
     def _teclas(self):
         kb = KeyBindings()
         buf = lambda: self.texto.buffer  # noqa: E731
 
-        kb.add("c-s")(lambda e: self.guardar())
+        kb.add("c-s")(lambda e: self.guardar_en_segundo_plano(e.app if e is not None else None))
         kb.add("c-q")(lambda e: self.salir())
+        kb.add("c-c")(lambda e: self.salir())   # como Ctrl+Q: pide confirmar si hay cambios
         kb.add("c-z")(lambda e: buf().undo())
         kb.add("c-y")(lambda e: buf().redo())
         kb.add("c-e")(lambda e: self.ir_al_error())
