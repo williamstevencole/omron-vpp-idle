@@ -1,8 +1,8 @@
 """Modo jog: mover el robot con el teclado viendo la posición en vivo.
 
 Dos sistemas (Tab cambia):
-- articular (por defecto): se elige una articulación con su número (1-6) y se
-  mueve con ↑/↓. Es lo más simple en un brazo de 6 ejes (Viper): no hay que
+- articular (por defecto): se elige una articulación con ↑/↓ o con su número (1-6)
+  y se mueve con ←/→. Es lo más simple en un brazo de 6 ejes (Viper): no hay que
   pensar en coordenadas ni se choca con los límites de la orientación.
 - mundo: X, Y, Z y giro de la herramienta con las flechas y PgUp/PgDn.
 

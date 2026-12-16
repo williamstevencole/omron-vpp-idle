@@ -4,14 +4,14 @@ los límites, o una por eje de mundo."""
 from .. import articulaciones
 
 ACENTO = "▎"          # la barra ámbar a la izquierda de la fila elegida
-FLECHAS = "▲ ↑  ▼ ↓"
+FLECHAS = "◀ ←  ▶ →"
 
 
 def filas_articular(jog, w, libre=None):
     """Una fila alta por articulación:
 
         ▎ ┌───┐
-        ▎ │ 1 │  J1          -44.41°   -140° ├────┃───┤ +140°   ▲ ↑  ▼ ↓
+        ▎ │ 1 │  J1          -44.41°   -140° ├────┃───┤ +140°   ◀ ←  ▶ →
         ▎ └───┘  hombro
 
     con una línea en blanco entre filas. Si no hay alto, sin separación y, si

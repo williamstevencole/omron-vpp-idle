@@ -4,13 +4,13 @@ en estilos.py).
     Tab  Articular  Mundo     M  Continuo  Pasos     +/- Velocidad  10  20 …  %
 
     ▎ ┌───┐
-    ▎ │ 1 │  J1          -44.41°   -140° ├────┃───┤ +140°   ▲ ↑  ▼ ↓
+    ▎ │ 1 │  J1          -44.41°   -140° ├────┃───┤ +140°   ◀ ←  ▶ →
     ▎ └───┘  hombro
       …
     Detenido.
     Suelta la tecla y el robot se detiene. Espacio para en seco.
     ──────────────────────────────────────────────────────────────
-    1-6 articulación   ↑ ↓ mover   ← → otra articulación   …   Esc volver a la consola
+    1-6 articulación   ↑ ↓ otra articulación   ← → mover   …   Esc volver a la consola
 
 dibujar(jog, ancho, alto) arma los fragmentos con el ancho y el alto del área que le
 da la pantalla (Lienzo); las filas de las articulaciones o de los ejes, en filas.py.
@@ -121,8 +121,9 @@ def _estado(jog, w):
     if jog.moviendo:
         if jog.continuo and apretada:
             eje, signo = apretada
-            tecla = ("↑" if signo > 0 else "↓") if eje.startswith("j") else flecha(eje, signo)
-            texto = (f"{'▲' if signo > 0 else '▼'} {nombre_eje(eje)} {'+' if signo > 0 else '−'}"
+            tecla = ("→" if signo > 0 else "←") if eje.startswith("j") else flecha(eje, signo)
+            simbolo = ("▶" if signo > 0 else "◀") if eje.startswith("j") else ("▲" if signo > 0 else "▼")
+            texto = (f"{simbolo} {nombre_eje(eje)} {'+' if signo > 0 else '−'}"
                      f"  moviendo mientras mantengas {tecla}")
         else:
             texto = "moviendo…"
@@ -141,7 +142,7 @@ def _estado(jog, w):
 
 def _pie(jog, w):
     if jog.articular:
-        ayuda = [(f"1-{jog.n_juntas}", "articulación"), ("↑ ↓", "mover"), ("← →", "otra articulación")]
+        ayuda = [(f"1-{jog.n_juntas}", "articulación"), ("↑ ↓", "otra articulación"), ("← →", "mover")]
     else:
         ayuda = [("← →", "X"), ("↑ ↓", "Y"), ("PgUp PgDn", "Z"), (", .", "giro")]
     ayuda += [("+ -", "velocidad" if jog.continuo else "paso"), ("Espacio", "parar")]

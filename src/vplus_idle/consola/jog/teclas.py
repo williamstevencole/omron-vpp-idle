@@ -34,12 +34,13 @@ def teclas(jog):
         def _tecla(event, tecla=tecla, eje=eje, signo=signo):
             if not jog.articular:
                 jog.pulsar(eje, signo)
-            elif tecla in ("up", "pageup"):
+            # articular: ↑/↓ recorren las articulaciones (J1 arriba) y ←/→ mueven la elegida
+            elif tecla in ("right", "pageup"):
                 jog.pulsar(f"j{jog.junta}", 1)
-            elif tecla in ("down", "pagedown"):
+            elif tecla in ("left", "pagedown"):
                 jog.pulsar(f"j{jog.junta}", -1)
-            elif tecla in ("right", "left"):
-                jog.elegir_junta(jog.junta + (1 if tecla == "right" else -1))
+            elif tecla in ("up", "down"):
+                jog.elegir_junta(jog.junta + (1 if tecla == "down" else -1))
 
     for n in range(1, 10):
         @kb.add(str(n))

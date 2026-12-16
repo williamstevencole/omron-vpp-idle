@@ -62,7 +62,7 @@ class Niveles:
 
     def _saludo(self):
         if self.articular:
-            texto = "Elige la articulación con su número y muévela con ↑/↓."
+            texto = "Elige la articulación con ↑/↓ o su número y muévela con ←/→."
         else:
             texto = "Muévete con las flechas y PgUp/PgDn."
         if self.continuo:
@@ -74,7 +74,7 @@ class Niveles:
         if 1 <= n <= self.n_juntas:
             self.soltar()
             self.junta = n
-            self.mensaje = ("", f"Articulación J{n}: ↑/↓ para moverla.")
+            self.mensaje = ("", f"Articulación J{n}: ←/→ para moverla.")
 
     def cambiar_nivel(self, delta):
         self.soltar()

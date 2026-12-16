@@ -148,19 +148,19 @@ TAB = "\t"
 def test_jog_articular_es_el_modo_por_defecto_y_elige_con_el_numero():
     sim = Simulador(potencia=True)
     j2, j3 = sim.juntas[1], sim.juntas[2]
-    n, j = jog(sim, "m" + "2" + ARRIBA + ARRIBA + "3" + "+" + ABAJO + "q")
+    n, j = jog(sim, "m" + "2" + DERECHA + DERECHA + "3" + "+" + IZQUIERDA + "q")
     assert n == 3
     assert sim.juntas[1] == j2 + 2 and sim.juntas[2] == j3 - 5
     assert j.mensaje == ("ok", "J3 -5")
 
 
-def test_jog_articular_flechas_laterales_cambian_de_articulacion():
+def test_jog_articular_flechas_verticales_cambian_de_articulacion():
     sim = Simulador(potencia=True)
     j = Jog(sim, en_hilo=False, output=DummyOutput())
     j.elegir_junta(6)
     j.elegir_junta(7)                       # no existe: se queda en J6
     assert j.junta == 6
-    _, j = jog(sim, DERECHA + DERECHA + IZQUIERDA + "q")
+    _, j = jog(sim, ABAJO + ABAJO + ARRIBA + "q")
     assert j.junta == 2
 
 
@@ -182,19 +182,19 @@ def test_jog_mundo_giro_en_grados():
 
 def test_jog_pasos_muestra_el_error_sin_salir():
     sim = Simulador()                       # sin potencia
-    n, j = jog(sim, "m" + ARRIBA + "q")
+    n, j = jog(sim, "m" + DERECHA + "q")
     assert n == 0 and j.mensaje[0] == "error" and "Potencia" in j.mensaje[1]
 
 
 def test_jog_pasos_real_no_ofrece_el_paso_grande():
     sim = Simulador(potencia=True)
     j1 = sim.juntas[0]
-    jog(sim, "m+++" + ARRIBA + "q", real=True)   # sube hasta 5°, no hasta 15°
+    jog(sim, "m+++" + DERECHA + "q", real=True)   # sube hasta 5°, no hasta 15°
     assert sim.juntas[0] == j1 + 5
 
 
 def test_jog_pasos_con_ace_usa_drive(backend_ace, robot_falso):
-    jog(backend_ace, "m4" + ABAJO + "q")
+    jog(backend_ace, "m4" + IZQUIERDA + "q")
     assert "do drive 4, -1, 100" in robot_falso[0].enviados
 
 
@@ -473,9 +473,9 @@ def test_jog_dibuja_articulaciones_y_resalta_la_elegida():
     assert ("class:jog-fila class:jog-numero-elegido", " 3 ") in dibujo
     assert ("class:jog-fila class:jog-caja-elegida", "┌───┐") in dibujo
     assert ("class:jog-fila class:jog-acento", "▎") in dibujo
-    assert ("class:jog-fila class:jog-estado", "▲ ↑  ▼ ↓") in dibujo
+    assert ("class:jog-fila class:jog-estado", "◀ ←  ▶ →") in dibujo
     assert ("class:jog-numero", " 1 ") in dibujo and ("class:jog-caja", "┌───┐") in dibujo
-    assert _texto(j).count("▲ ↑  ▼ ↓") == 1                        # flechas solo en la elegida
+    assert _texto(j).count("◀ ←  ▶ →") == 1                        # flechas solo en la elegida
 
 
 def _Art(nombre, descripcion, minimo=None, maximo=None, lineal=False):
@@ -536,7 +536,7 @@ def test_jog_mientras_se_mueve_dice_que_y_con_que_tecla():
     j = panel(Simulador(potencia=True))
     j.elegir_junta(4)
     j.moviendo, j.tecla = True, ("j4", 1)
-    assert ("class:jog-moviendo", "▲ J4 +  moviendo mientras mantengas ↑") in dibujar(j)
+    assert ("class:jog-moviendo", "▶ J4 +  moviendo mientras mantengas →") in dibujar(j)
     assert j.banda() == EstadoBanda("trabajando", "Jog articular, continuo", "Moviendo J4 en +",
                                     "Suelta la tecla para parar.")
     j.articular, j.tecla = False, ("dz", -1)
@@ -631,7 +631,7 @@ def test_jog_como_vista_del_area():
     j.al_terminar = resultados.append
     j.al_abrir()
     j2 = sim.juntas[1]
-    for teclas in (("m",), ("2",), ("up",), ("up",)):
+    for teclas in (("m",), ("2",), ("right",), ("right",)):
         _tecla(j, *teclas)
     assert sim.juntas[1] == j2 + 2 and j.banda().animo == "normal"
     _tecla(j, "escape")
@@ -676,7 +676,7 @@ class _IdleFalso:
         vista.al_abrir()
         try:
             _tecla(vista, "m")
-            _tecla(vista, "up")
+            _tecla(vista, "right")
             _tecla(vista, "q")
         finally:
             vista.al_cerrar()
@@ -695,7 +695,7 @@ def test_comando_jog_usa_el_area_de_la_pantalla():
 def test_comando_jog_sin_pantalla_abre_su_aplicacion():
     sim = Simulador(potencia=True)
     j1 = sim.juntas[0]
-    idle = _IdleFalso(sim, teclas="m" + ARRIBA + ARRIBA + "q")
+    idle = _IdleFalso(sim, teclas="m" + DERECHA + DERECHA + "q")
     ejecutar_comando(idle, "/jog")
     assert sim.juntas[0] == j1 + 2 and idle.vistas[0].app is not None
     assert "Jog terminado: 2 movimiento(s)" in idle.consola.export_text()
