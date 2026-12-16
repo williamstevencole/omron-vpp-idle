@@ -99,6 +99,8 @@ def ejecutar_comando(idle, linea) -> bool:
     try:
         COMANDOS[nombre].funcion(idle, args)
     except Exception as e:  # noqa: BLE001 - errores de V+ / .NET / red
+        import logging   # solo hace falta cuando un comando falla
+        logging.getLogger(__name__).exception("Falló el comando %r", linea)   # traceback al registro
         idle.mostrar_error(f"{nombre}: {e}")
     return True
 

@@ -11,6 +11,7 @@ Sin terminal (pruebas, tubería) no hay pantalla completa: se lee con input() y
 se imprime directo.
 """
 
+import logging
 import re
 import sys
 import time
@@ -23,7 +24,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from .. import __version__
+from .. import __version__, registro
 from ..backends import Simulador
 from ..mascota import Cubo
 from . import ejecucion
@@ -32,6 +33,7 @@ from .completado import CompletadorVPlus
 from .selector import Opcion
 
 HISTORIAL = Path.home() / ".vplus_idle_history"
+log = logging.getLogger(__name__)
 PINZA = {"OPEN": "abierta", "OPENI": "abierta", "CLOSE": "cerrada", "CLOSEI": "cerrada"}
 
 # Colores del chat de la pantalla (los de la maqueta)
@@ -80,6 +82,7 @@ class IDLE:
             try:
                 historial = FileHistory(str(HISTORIAL))
             except OSError:
+                log.debug("No se pudo abrir el historial %s", HISTORIAL, exc_info=True)
                 historial = InMemoryHistory()
             self.pantalla = Pantalla(self, historial, CompletadorVPlus(self), input=input, output=output)
             self.consola = self.pantalla.consola
@@ -345,6 +348,7 @@ class IDLE:
         return True
 
     def correr(self):
+        registro.configurar()   # los tracebacks van al archivo de registro, no a la pantalla
         self.banner()
         if self.pantalla:
             self.pantalla.correr(al_empezar=(lambda: ejecutar_comando(self, self.inicio)) if self.inicio else None)
