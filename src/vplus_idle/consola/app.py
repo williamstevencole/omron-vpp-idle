@@ -141,10 +141,6 @@ class IDLE:
         que se cierre. Sin pantalla, la vista corre como su propia aplicación."""
         return self.pantalla.en_area(vista) if self.pantalla else vista.correr()
 
-    def primer_plano(self, funcion):
-        """Corre algo con su propia aplicación a pantalla completa (editor, jog)."""
-        return self.pantalla.en_primer_plano(funcion) if self.pantalla else funcion()
-
     def interrumpir(self):
         """Ctrl+C mientras corre algo."""
         ejecucion.interrumpir(self)

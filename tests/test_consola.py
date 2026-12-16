@@ -5,7 +5,7 @@ from rich.console import Console
 
 from vplus_idle.backends import BackendAce, Simulador
 from vplus_idle.consola import IDLE
-from vplus_idle.consola.comandos import AYUDA_COMANDOS, COMANDOS, ejecutar_comando
+from vplus_idle.consola.comandos import COMANDOS, ejecutar_comando, entradas
 from vplus_idle.mascota import ANIMOS, Cubo
 
 
@@ -25,7 +25,8 @@ def test_comandos_registrados():
     for nombre in ("/ayuda", "/ace", "/conectar", "/desconectar", "/estado",
                    "/alcance", "/velocidad", "/potencia", "/parar", "/panico", "/cargar", "/guardar"):
         assert nombre in COMANDOS
-    assert "/conectar real" in AYUDA_COMANDOS and "/salir" in AYUDA_COMANDOS
+    en_la_ayuda = {e.nombre for e in entradas()}
+    assert "/conectar real" in en_la_ayuda and "/salir" in en_la_ayuda
 
 
 def test_salir(idle):

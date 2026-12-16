@@ -79,10 +79,6 @@ def entradas() -> list:
     return sorted(lista, key=lambda e: e.nombre)
 
 
-def _ayuda_comandos() -> dict:
-    return {e.nombre: e.descripcion for e in entradas()}
-
-
 def ejecutar_comando(idle, linea) -> bool:
     """Procesa una línea que empieza con /. Devuelve False si hay que salir."""
     partes = linea.split()
@@ -490,5 +486,3 @@ def _guardar(idle, args):
 # Los comandos del robot (/puntos, /ir, /jog, /correr...) viven en otro archivo;
 # se importan aquí para que entren en el registro antes de armar la ayuda.
 import_module(".comandos_robot", __package__)
-
-AYUDA_COMANDOS = _ayuda_comandos()

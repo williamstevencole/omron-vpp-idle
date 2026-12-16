@@ -11,7 +11,7 @@ from omron_ace.errores import VPlusError
 from omron_ace.posiciones import es_nombre_valido, leer_listl
 from vplus_idle.backends import BackendBase, Capacidad, Simulador
 from vplus_idle.consola import IDLE
-from vplus_idle.consola.comandos import AYUDA_COMANDOS, ejecutar_comando
+from vplus_idle.consola.comandos import ejecutar_comando, entradas
 from vplus_idle.consola.jog import Jog
 from vplus_idle.vistas import EstadoBanda
 
@@ -35,8 +35,9 @@ def salida(idle):
 
 
 def test_comandos_en_la_ayuda():
+    en_la_ayuda = {e.nombre for e in entradas()}
     for c in ("/puntos", "/aqui", "/punto", "/ir", "/jog", "/correr"):
-        assert c in AYUDA_COMANDOS
+        assert c in en_la_ayuda
 
 
 # ---------------------------------------------------------------------------

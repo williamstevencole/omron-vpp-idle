@@ -29,8 +29,6 @@ Lo que el hilo necesita del usuario se resuelve aquí sin salir de la pantalla:
 - preguntar(): el prompt cambia (la IP, las líneas de un .PROGRAM).
 - en_area(vista): el jog y el editor se dibujan en la parte izquierda, debajo de la
   franja, en lugar de la salida y el prompt. La franja y el panel siguen a la vista.
-- en_primer_plano(): algo con su propia aplicación: la pantalla se cierra, corre, y
-  la pantalla vuelve con todo lo que había.
 
 La vista de en_area cumple vistas.Vista (jog.py, editor/): contenedor(), teclas(),
 foco(), estilo(), banda() -> EstadoBanda | None, al_abrir(), al_cerrar(), correr() y
@@ -75,7 +73,6 @@ MENU_ALTO = 8              # filas del menú de completado
 SANGRIA = "  ⎿ "           # delante de lo que imprime un comando
 ATAJOS = "Tab completa   ↑ historial   PgUp PgDn desplaza   Ctrl+C detiene   Ctrl+D sale"
 PISTA_PROMPT = "Escribe V+, o / para ver los comandos"
-_PRIMER_PLANO = object()   # resultado de app.run(): hay que correr algo afuera
 
 
 def ancho_lateral(columnas):
@@ -218,11 +215,9 @@ class Pantalla:
         self.ocupado = None        # texto de la línea que corre, o None
         self.comando = None        # la última línea que escribió el usuario
         self.desde = 0.0
-        self.salir = False
         # Lo que el hilo espera del usuario
         self._selector = None      # (Selector, Event, caja)
         self._pregunta = None      # (texto, Event, caja)
-        self._pendiente = None     # (función, Event, caja) para en_primer_plano
         # La vista que ocupa el área izquierda (en_area): jog, editor
         self._vista = None         # (vista, contenedor, teclas, estilo, Event, caja)
 
@@ -539,7 +534,6 @@ class Pantalla:
             self.en_intercambio = False
             self.app.invalidate()
         if not seguir:
-            self.salir = True
             self._en_el_bucle(lambda: self.app.exit())
 
     def ocupar(self, texto):
@@ -641,17 +635,6 @@ class Pantalla:
             raise caja["e"]
         return caja.get("r")
 
-    def en_primer_plano(self, funcion):
-        """Corre funcion() en el hilo principal con la pantalla cerrada (para el editor
-        y el jog, que tienen su propia aplicación). Al terminar, la pantalla vuelve."""
-        listo, caja = threading.Event(), {}
-        self._pendiente = (funcion, listo, caja)
-        self._en_el_bucle(lambda: self.app.exit(result=_PRIMER_PLANO))
-        listo.wait()
-        if "e" in caja:
-            raise caja["e"]
-        return caja.get("r")
-
     # -- bucle ------------------------------------------------------------------
     def correr(self, al_empezar=None):
         """al_empezar(): se corre en el hilo de trabajo apenas se abre la pantalla."""
@@ -666,21 +649,8 @@ class Pantalla:
                     self.app.invalidate()
             self.app.pre_run_callables.append(
                 lambda: threading.Thread(target=empezar, daemon=True).start())
-        while True:
-            resultado = self.app.run()
-            if self._vista is not None:   # se salió con una vista abierta: que el hilo siga
-                _, _, _, _, listo, caja = self._vista
-                self._vista = None
-                listo.set()
-            if resultado is not _PRIMER_PLANO:
-                return
-            funcion, listo, caja = self._pendiente
-            self._pendiente = None
-            try:
-                caja["r"] = funcion()
-            except BaseException as e:  # noqa: BLE001 - se relanza en el hilo de trabajo
-                caja["e"] = e
-            finally:
-                listo.set()
-            if self.salir:
-                return
+        self.app.run()
+        if self._vista is not None:   # se salió con una vista abierta: que el hilo siga
+            _, _, _, _, listo, _ = self._vista
+            self._vista = None
+            listo.set()

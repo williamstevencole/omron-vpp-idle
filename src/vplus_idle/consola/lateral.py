@@ -29,8 +29,6 @@ from ..paleta import (AVISO, ERROR, FONDO, FONDO_LATERAL, FONDO_REAL, LINEA, POS
                       TENUE, TEXTO, TEXTO_REAL, color_conexion)
 from . import articulaciones
 
-ANCHO_LATERAL = 34          # el mínimo; la pantalla le da ~30 % del ancho
-
 _FONDO = f"bg:{FONDO_LATERAL}"
 _TEXTO = f"{_FONDO} {TEXTO}"
 _NEGRITA = f"{_TEXTO} bold"
@@ -209,9 +207,10 @@ def _efector(l, f, viejo=False):
         l.linea(*trozos)
 
 
-def panel_lateral(idle, columnas=None) -> list:
-    """Fragmentos (estilo, texto) de prompt_toolkit para un panel de 'columnas' de ancho."""
-    l = _Lineas(max(24, columnas or ANCHO_LATERAL))
+def panel_lateral(idle, columnas) -> list:
+    """Fragmentos (estilo, texto) de prompt_toolkit para un panel de 'columnas' de ancho
+    (la pantalla le da ~30 % del ancho, ver pantalla.ancho_lateral)."""
+    l = _Lineas(max(24, columnas))
     b = idle.backend
     f = b.ficha()
 
