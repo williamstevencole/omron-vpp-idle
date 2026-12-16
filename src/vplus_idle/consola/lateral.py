@@ -1,89 +1,237 @@
 """Panel lateral de la pantalla completa: el robot en vivo.
 
+    ╭─────────────────────────────╮
+    │ i4 350L 180mm               │   la placa: modelo, tipo, controlador
+    │ SCARA de 4 ejes             │
+    │ Product Emulator, eV+ 6.102 │
+    ╰─────────────────────────────╯
+    ● Emulador de ACE                el ● tiene el color de la conexión
+      127.0.0.1:1020
+    Estado     listo (manual)
+    Velocidad  █████░░░░░ 50 %
+
+    Articulaciones
+    J1 hombro          -44.41 °
+       ├────────┃───┼──────────┤    la aguja ┃ dentro de [mínimo, máximo]
+       -135°               +135°
+
 Se redibuja varias veces por segundo, así que solo usa valores en caché del backend
-(ficha()), nunca consulta al controlador. El hilo de BackendAce actualiza la posición
-y las articulaciones cada medio segundo.
+(ficha()), nunca consulta al controlador: los límites se leen una vez al conectar y la
+posición la actualiza el hilo del backend cada medio segundo.
+
+Si el backend avisa que el enlace falló (estado_enlace.vencido: la última lectura falló
+o hace más de ~2 s que no hay una buena), los valores se atenúan y aparece
+"Sin datos hace N s" con el error corto: lo que se ve es la última posición conocida,
+no la de ahora.
 """
 
-import time
+from ..paleta import (AVISO, ERROR, FONDO, FONDO_LATERAL, FONDO_REAL, LINEA, POSTE, REGLA, SECUNDARIO,
+                      TENUE, TEXTO, TEXTO_REAL, color_conexion)
+from . import articulaciones
 
-from prompt_toolkit.formatted_text import HTML, to_formatted_text
+_FONDO = f"bg:{FONDO_LATERAL}"
+_TEXTO = f"{_FONDO} {TEXTO}"
+_NEGRITA = f"{_TEXTO} bold"
+_SECUNDARIO = f"{_FONDO} {SECUNDARIO}"
+_TENUE = f"{_FONDO} {TENUE}"
+_REGLA = f"{_FONDO} {REGLA}"
+_VACIO = f"{_FONDO} {POSTE}"
+_PLACA = f"bg:{FONDO}"
+_BORDE_PLACA = f"{_PLACA} {LINEA}"
+_AVISO = f"{_FONDO} bold {AVISO}"
+_FUERA = f"{_FONDO} bold {ERROR}"
+_FRANJA_REAL = f"bg:{FONDO_REAL} {TEXTO_REAL}"
 
-from .. import __version__
+# Cómo se nombra cada conexión (FichaRobot.conexion) al lado del ●; su color es
+# paleta.color_conexion
+NOMBRE_CONEXION = {"ROBOT REAL": "Robot real"}
 
-ANCHO_LATERAL = 34
-
-_TITULO = "bold #e0e0e0"
-_ETIQUETA = "#6c7086"
-_VALOR = "#e0e0e0"
-_ACENTO = "bold #5fd7ff"
+_MARGEN = 2                  # columnas a la izquierda (y 1 a la derecha)
+_SANGRIA_REGLA = 3           # la regla va debajo del valor, corrida 3 columnas
+ETIQUETAS_POSE = ("X", "Y", "Z", "yaw", "pitch", "roll")
 
 
-def _cortar(texto, ancho=ANCHO_LATERAL - 3):
+def _cortar(texto, ancho):
+    texto = str(texto)
+    if ancho <= 0:
+        return ""
     return texto if len(texto) <= ancho else texto[:ancho - 1] + "…"
 
 
-def _seccion(partes, titulo):
-    partes += [("", "\n"), (_TITULO, f" {titulo}\n")]
+def _mas_corto(ancho, *opciones):
+    """La primera opción que cabe en 'ancho' (la última, cortada, si ninguna cabe)."""
+    return next((o for o in opciones if len(o) <= ancho), _cortar(opciones[-1], ancho))
 
 
-def _fila(partes, etiqueta, valor, estilo=_VALOR, ancho_etiqueta=8):
-    partes += [(_ETIQUETA, f" {etiqueta:<{ancho_etiqueta}}"), (estilo, f"{valor}\n")]
+class _Lineas:
+    """Arma el panel línea por línea; cada línea se rellena hasta el ancho con el fondo."""
+
+    def __init__(self, ancho):
+        self.ancho = ancho
+        self.partes = []
+        self._usado = 0
+
+    def agregar(self, estilo, texto):
+        self.partes.append((estilo, texto))
+        self._usado += len(texto)
+
+    def fin(self, fondo=_FONDO):
+        if self._usado < self.ancho:
+            self.partes.append((fondo, " " * (self.ancho - self._usado)))
+        self.partes.append((fondo, "\n"))
+        self._usado = 0
+
+    def linea(self, *trozos, fondo=_FONDO):
+        """Una línea con margen: trozos (estilo, texto)."""
+        self.agregar(fondo, " " * _MARGEN)
+        for estilo, texto in trozos:
+            self.agregar(estilo, texto)
+        self.fin(fondo)
+
+    def blanco(self):
+        self.fin()
 
 
-def panel_lateral(idle, columnas=None) -> list:
-    """Fragmentos (estilo, texto) de prompt_toolkit."""
-    b = idle.backend
-    cubo = to_formatted_text(HTML(idle.cubo.mini(parpadeo=int(time.time() * 2) % 8 == 0)))
-    partes = [("", " ")] + list(cubo) + [(_ACENTO, "  V+ IDLE"), (_ETIQUETA, f" {__version__}\n")]
+def _placa(l, f):
+    """El recuadro con el modelo, el tipo y el controlador."""
+    interior = l.ancho - _MARGEN - 1 - 2          # sin los │ de los lados
+    texto = interior - 2                           # un espacio a cada lado
+    modelo = f.modelo.rstrip(".")
+    if modelo.endswith(" Robot"):
+        modelo = modelo[:-len(" Robot")]
+    n = len(f.juntas)
+    tipo = (f"SCARA de {n} ejes" if f.tipo == "SCARA" else f"Brazo de {f.tipo}" if f.tipo
+            else f"{n} articulaciones" if n else "")
+    controlador = f.controlador.split(" · ")[0] if f.controlador not in ("", "?") else ""
+    version = f.version.split(" (")[0]
+    if version:
+        controlador = f"{controlador}, eV+ {version}" if controlador else f"eV+ {version}"
 
-    f = b.ficha() if hasattr(b, "ficha") else None
-    if f is None:
-        _seccion(partes, "Conexión")
-        partes.append((_VALOR, " " + _cortar(b.estado_corto()) + "\n"))
-        return partes + _pie()
+    l.linea((_BORDE_PLACA, "╭" + "─" * interior + "╮"))
+    for estilo, contenido in ((f"{_PLACA} {TEXTO} bold", modelo), (f"{_PLACA} {SECUNDARIO}", tipo),
+                              (f"{_PLACA} {TENUE}", controlador)):
+        if contenido:
+            l.linea((_BORDE_PLACA, "│ "), (estilo, _cortar(contenido, texto).ljust(texto)), (_BORDE_PLACA, " │"))
+    l.linea((_BORDE_PLACA, "╰" + "─" * interior + "╯"))
 
-    real = f.conexion == "ROBOT REAL"
-    _seccion(partes, "Robot")
-    partes.append((_ACENTO, " " + _cortar(f.modelo.rstrip(".")) + "\n"))
-    if f.tipo:
-        partes.append((_ETIQUETA, f" {f.tipo} · {len(f.juntas)} articulaciones\n"))
 
-    _seccion(partes, "Conexión")
-    partes.append(("bold #ff5f5f" if real else "bold #87d787", f" {f.conexion}\n"))
-    if f.direccion and f.direccion != "local":
-        partes.append((_ETIQUETA, f" {f.direccion}\n"))
-    _fila(partes, "estado", _cortar(f.estado, 22))
-    _fila(partes, "velocidad", f"{f.velocidad:g} %" if f.velocidad is not None else "?", ancho_etiqueta=10)
-    fondo = getattr(b, "en_fondo", None)
+def _barra(velocidad, ancho):
+    llenas = round(max(0.0, min(100.0, velocidad)) / 100 * ancho)
+    return "█" * llenas, "░" * (ancho - llenas)
+
+
+def enlace_vencido(b):
+    """El EstadoEnlace del backend si sus datos están viejos; None si están al día
+    (o si el backend no sabe decirlo)."""
+    try:
+        enlace = b.estado_enlace
+    except Exception:  # noqa: BLE001 - el panel nunca debe caerse por esto
+        return None
+    return enlace if enlace is not None and enlace.vencido else None
+
+
+def aviso_sin_datos(enlace):
+    """'Sin datos hace 5 s' / 'Sin datos del controlador'."""
+    if enlace.hace is None:
+        return "Sin datos del controlador"
+    return f"Sin datos hace {enlace.hace:.0f} s"
+
+
+def _sin_datos(l, enlace):
+    util = l.ancho - _MARGEN - 1
+    l.linea((_AVISO, "▲ "), (_AVISO, _cortar(aviso_sin_datos(enlace), util - 2)))
+    if enlace.error:
+        l.linea((_TENUE, "  " + _cortar(enlace.error, util - 2)))
+
+
+def _conexion(l, f, b):
+    color, nombre = color_conexion(f.conexion), NOMBRE_CONEXION.get(f.conexion, f.conexion)
+    util = l.ancho - _MARGEN - 1
+    l.linea((f"{_FONDO} {color}", "●"), (_TEXTO, " "), (_NEGRITA, _cortar(nombre, util - 2)))
+    direccion = "local, sin ACE" if f.direccion == "local" else f.direccion
+    if direccion:
+        l.linea((_SECUNDARIO, "  " + _cortar(direccion, util - 2)))
+    l.linea((_SECUNDARIO, "Estado     "), (_TEXTO, _cortar(f.estado, util - 11)))
+    if f.velocidad is None:
+        l.linea((_SECUNDARIO, "Velocidad  "), (_TEXTO, "?"))
+    else:
+        llenas, vacias = _barra(f.velocidad, max(5, min(20, util - 11 - 6)))
+        l.linea((_SECUNDARIO, "Velocidad  "), (_TEXTO, llenas), (_VACIO, vacias), (_TEXTO, f" {f.velocidad:g} %"))
+    fondo = b.en_fondo
     if fondo:
-        _fila(partes, "corriendo", _cortar(fondo, 20), "bold #ffd75f", ancho_etiqueta=10)
+        l.linea((_SECUNDARIO, "Corriendo  "), (_AVISO, _cortar(fondo, util - 11)))
 
+
+def _articulaciones(l, f, viejo=False):
+    """viejo: los datos no están al día; los valores y la aguja van atenuados."""
+    valor_ok = _TENUE if viejo else _TEXTO
+    aguja_ok = _TENUE if viejo else _NEGRITA
+    util = l.ancho - _MARGEN - 1
+    ancho_regla = util - _SANGRIA_REGLA
+    arts = f.articulaciones
+    l.linea((_NEGRITA, "Articulaciones"))
+    for i, v in enumerate(f.juntas):
+        art = arts[i] if i < len(arts) else None
+        unidad = articulaciones.unidad(art, "")
+        nombre = art.nombre if art else f"J{i + 1}"
+        valor = articulaciones.valor(v, unidad)
+        hueco = util - len(nombre) - 1 - len(valor)
+        con_regla = articulaciones.con_limites(art) and ancho_regla >= 5
+        fuera = articulaciones.fuera(art, v) and not viejo
+        l.linea((_NEGRITA, nombre + " "),
+                (_SECUNDARIO, _cortar(articulaciones.corto(art), hueco - 1).ljust(max(0, hueco))),
+                (_FUERA if fuera else valor_ok, valor))
+        if con_regla:
+            antes, despues, _ = articulaciones.regla(v, art.minimo, art.maximo, ancho_regla)
+            sangria = " " * _SANGRIA_REGLA
+            l.linea((_REGLA, sangria + antes), (_FUERA if fuera else aguja_ok, articulaciones.AGUJA),
+                    (_REGLA, despues))
+            mn, mx = articulaciones.limite(art.minimo, unidad), articulaciones.limite(art.maximo, unidad)
+            l.linea((_TENUE, sangria + mn + " " * max(1, ancho_regla - len(mn) - len(mx)) + mx))
+    if f.nota:
+        l.linea((f"{_TENUE} italic", "(sin cinemática)"))
+
+
+def _efector(l, f, viejo=False):
+    """Dos valores por línea: X yaw, Y pitch, Z roll. viejo: atenuados."""
+    valor = _TENUE if viejo else _TEXTO
+    util = l.ancho - _MARGEN - 1
+    mitad = util // 2
+    l.linea((_NEGRITA, "Efector"))
+    filas = (len(f.pose) + 1) // 2
+    for i in range(filas):
+        trozos = []
+        for j in (i, i + filas):
+            if j < len(f.pose):
+                trozos += [(_SECUNDARIO, f"{ETIQUETAS_POSE[j]:<5}"), (valor, f"{f.pose[j]:>{mitad - 6}.2f} ")]
+        l.linea(*trozos)
+
+
+def panel_lateral(idle, columnas) -> list:
+    """Fragmentos (estilo, texto) de prompt_toolkit para un panel de 'columnas' de ancho
+    (la pantalla le da ~30 % del ancho, ver pantalla.ancho_lateral)."""
+    l = _Lineas(max(24, columnas))
+    b = idle.backend
+    f = b.ficha()
+
+    if f.conexion == "ROBOT REAL":
+        resto = _mas_corto(l.ancho - _MARGEN - 1 - len("Robot real"),
+                           "   velocidad limitada al 10 %", "  velocidad máx. 10 %")
+        l.linea((f"{_FRANJA_REAL} bold", "Robot real"), (_FRANJA_REAL, resto), fondo=_FRANJA_REAL)
+    l.blanco()
+
+    _placa(l, f)
+    l.blanco()
+    _conexion(l, f, b)
+    enlace = enlace_vencido(b)
+    if enlace is not None:
+        _sin_datos(l, enlace)
     if f.juntas:
-        _seccion(partes, "Articulaciones")
-        arts = f.articulaciones
-        for i, v in enumerate(f.juntas):
-            unidad = arts[i].unidad if i < len(arts) else ""
-            partes += [(_ACENTO, f" J{i + 1}"), (_VALOR, f" {v:10.2f} {unidad}\n")]
-        if f.nota:
-            partes.append((_ETIQUETA + " italic", " (sin cinemática)\n"))
-
+        l.blanco()
+        _articulaciones(l, f, viejo=enlace is not None)
     if f.pose:
-        _seccion(partes, "Efector")
-        etiquetas = ("X", "Y", "Z", "yaw", "pitch", "roll")
-        for i in range(0, len(f.pose), 2):   # dos por línea: X Y, Z yaw, pitch roll
-            for e, v in zip(etiquetas[i:i + 2], f.pose[i:i + 2]):
-                partes += [(_ETIQUETA, f" {e:<5}"), (_VALOR, f"{v:9.2f}")]
-            partes.append(("", "\n"))
-
-    if f.direccion != "local" and (f.controlador not in ("", "?") or f.version):
-        _seccion(partes, "Controlador")
-        partes.append((_ETIQUETA, " " + _cortar(f.controlador) + "\n"))
-        if f.version:
-            partes.append((_ETIQUETA, " eV+ " + _cortar(f.version.split(" (")[0], 26) + "\n"))
-    return partes + _pie()
-
-
-def _pie():
-    return [("", "\n"), (_ETIQUETA + " italic",
-             " /robot ficha · /ayuda\n Tab completa · PgUp/PgDn scroll\n Ctrl+D salir\n")]
+        l.blanco()
+        _efector(l, f, viejo=enlace is not None)
+    l.blanco()
+    l.linea((_TENUE, _mas_corto(l.ancho - _MARGEN - 1, "/robot muestra la ficha completa", "/robot: ficha completa")))
+    return l.partes

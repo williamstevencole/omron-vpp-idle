@@ -91,13 +91,13 @@ Sin terminal interactiva (por ejemplo, con los comandos por una tubería) se mue
 
 `/jog` abre un panel debajo del prompt con la posición en vivo.
 
-**Articular (por defecto).** Se elige una articulación con su número (`1`-`6`) y se mueve con `↑`/`↓`. Es lo más simple en un brazo de 6 ejes como el Viper: cada articulación gira sola, sin calcular coordenadas, así que no aparecen los `out of range` que da el modo mundo cuando la orientación de la herramienta llega a un límite. `Tab` cambia al modo **mundo** (X, Y, Z y giro de la herramienta).
+**Articular (por defecto).** Se elige una articulación con `↑`/`↓` o con su número (`1`-`6`) y se mueve con `←`/`→`. Es lo más simple en un brazo de 6 ejes como el Viper: cada articulación gira sola, sin calcular coordenadas, así que no aparecen los `out of range` que da el modo mundo cuando la orientación de la herramienta llega a un límite. `Tab` cambia al modo **mundo** (X, Y, Z y giro de la herramienta).
 
 ```
  JOG articular · continuo  ACE REAL 192.168.250.100:0
   J1   111.613  J2   -43.533  J3    18.080  J4  -243.246  J5     0.000  J6     0.000
   velocidad 10 % del monitor (≈1 % real)   moviendo J2+…
-  1-6 articulación  ↑/↓ mover  ←/→ otra articulación  +/- velocidad  Espacio parar  M pasos  Tab mundo  Esc salir
+  1-6 articulación  ↑/↓ otra articulación  ←/→ mover  +/- velocidad  Espacio parar  M pasos  Tab mundo  Esc salir
 ```
 
 Dos modos de movimiento; `M` cambia:
@@ -108,8 +108,8 @@ Dos modos de movimiento; `M` cambia:
 | Tecla | Articular | Mundo |
 |---|---|---|
 | `1` … `6` | Elegir articulación | — |
-| `↑` / `↓` | Mover la articulación + / − | Y + / Y − |
-| `←` / `→` | Articulación anterior / siguiente | X − / X + |
+| `↑` / `↓` | Articulación anterior / siguiente | Y + / Y − |
+| `←` / `→` | Mover la articulación − / + | X − / X + |
 | `PgUp` / `PgDn` | Mover la articulación + / − | Z + / Z − |
 | `,` / `.` | — | Girar la herramienta |
 | `+` / `-` | Velocidad (continuo) o tamaño del paso (pasos) | ídem |

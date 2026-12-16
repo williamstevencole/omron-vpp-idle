@@ -1,12 +1,47 @@
 """Fixtures comunes. RobotFalso imita a omron_ace.robot.AceRobot sin ACE ni pythonnet."""
 
 import sys
+import time
 import types
 
 import pytest
 
 import omron_ace
 from omron_ace.errores import VPlusError
+
+
+@pytest.fixture(autouse=True)
+def _home_temporal(tmp_path, monkeypatch):
+    """Ninguna prueba toca el home real: el historial y el registro van a tmp_path."""
+    import logging
+
+    from vplus_idle import registro
+    from vplus_idle.consola import app
+
+    casa = tmp_path / "home"
+    casa.mkdir()
+    for var in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(var, str(casa))
+    monkeypatch.setenv("VPLUS_IDLE_LOG", str(casa / ".vplus_idle.log"))
+    monkeypatch.setattr(app, "HISTORIAL", casa / ".vplus_idle_history")
+    monkeypatch.setattr(registro, "ARCHIVO", casa / ".vplus_idle.log")
+    monkeypatch.setattr(registro, "_configurado", False)
+    yield
+    log = logging.getLogger("vplus_idle")   # cierra el archivo de registro de esta prueba
+    for manejador in list(log.handlers):
+        log.removeHandler(manejador)
+        manejador.close()
+
+
+def esperar(condicion, tope=5):
+    """Espera hasta que condicion() sea verdadera, mirando cada 10 ms; como mucho `tope`
+    segundos. Devuelve el último valor de condicion() (las pruebas lo afirman)."""
+    limite = time.monotonic() + tope
+    while time.monotonic() < limite:
+        if condicion():
+            return True
+        time.sleep(0.01)
+    return condicion()
 
 
 class LinkFalso:

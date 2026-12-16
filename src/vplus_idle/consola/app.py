@@ -3,35 +3,36 @@
 Este archivo solo orquesta: lee la línea, decide si es un comando / o V+
 y muestra el resultado. Lo demás vive en:
 - pantalla.py y lateral.py: la pantalla completa, con el panel del robot al lado.
-- comandos.py: los comandos /.
+- comandos/: los comandos / (un archivo por tema).
 - ejecucion.py: correr V+ en el backend.
 - completado.py y estilos.py: autocompletado y colores del prompt.
+- formato.py y bienvenida.py: cómo se ven la línea y el resultado, y el banner.
 
 Sin terminal (pruebas, tubería) no hay pantalla completa: se lee con input() y
 se imprime directo.
 """
 
+import logging
 import sys
-import time
 from pathlib import Path
 
 from prompt_toolkit.history import FileHistory, InMemoryHistory
 from rich.console import Console
-from rich.live import Live
-from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from .. import __version__
-from ..backends import Simulador
+from .. import registro
+from ..paleta import ERROR, TENUE
+from ..backends import fabrica
 from ..mascota import Cubo
-from . import ejecucion
+from . import bienvenida, ejecucion
 from .comandos import ejecutar_comando
 from .completado import CompletadorVPlus
+from .formato import eco_de_linea, pinza_de_linea, resultado_chat
 from .selector import Opcion
 
 HISTORIAL = Path.home() / ".vplus_idle_history"
-PINZA = {"OPEN": "abierta", "OPENI": "abierta", "CLOSE": "cerrada", "CLOSEI": "cerrada"}
+log = logging.getLogger(__name__)
 
 
 class IDLE:
@@ -40,15 +41,17 @@ class IDLE:
         input/output: los de prompt_toolkit (las pruebas usan una tubería)."""
         self.consola = Console(highlight=False)
         self.cubo = Cubo()
-        self.backend = Simulador()
+        self.backend = fabrica.simulador()
         self.inicio = None  # comando / a correr después del banner (--ace / --real)
         self.interactivo = sys.stdin.isatty() if interactivo is None else interactivo
         self.pantalla = None
+        self.ultimo_error = None   # lo dice la franja de arriba mientras Cubo está en error
         if self.interactivo:
             from .pantalla import Pantalla   # importa prompt_toolkit solo si hace falta
             try:
                 historial = FileHistory(str(HISTORIAL))
             except OSError:
+                log.debug("No se pudo abrir el historial %s", HISTORIAL, exc_info=True)
                 historial = InMemoryHistory()
             self.pantalla = Pantalla(self, historial, CompletadorVPlus(self), input=input, output=output)
             self.consola = self.pantalla.consola
@@ -59,13 +62,11 @@ class IDLE:
         self.cerrar_backend()
         self.backend = nuevo
         self.cubo.conexion = conexion
-        if hasattr(nuevo, "al_imprimir"):   # tiempo real: TYPE de los programas y fin de /correr
-            nuevo.al_imprimir = self._salida_de_programa
-            nuevo.al_terminar = self._fin_de_programa
+        nuevo.al_imprimir = self._salida_de_programa   # tiempo real: TYPE de los programas
+        nuevo.al_terminar = self._fin_de_programa      # y fin de /correr
 
     def cerrar_backend(self):
-        if hasattr(self.backend, "cerrar"):
-            self.backend.cerrar()
+        self.backend.cerrar()
 
     # -- tiempo real ---------------------------------------------------------
     def en_vivo(self, renderable):
@@ -80,6 +81,7 @@ class IDLE:
         if resultado.ok:
             self.en_vivo(self.con_cubo(resultado.texto, "listo", "bold green", brazos="arriba"))
         else:
+            self.ultimo_error = resultado.texto
             self.en_vivo(self.con_cubo(resultado.texto, "error", "bold red"))
 
     # -- presentación --------------------------------------------------------
@@ -108,49 +110,17 @@ class IDLE:
         with self.consola.status(mensaje):
             return funcion(*args)
 
-    def primer_plano(self, funcion):
-        """Corre algo con su propia aplicación a pantalla completa (editor, jog)."""
-        return self.pantalla.en_primer_plano(funcion) if self.pantalla else funcion()
+    def en_area(self, vista):
+        """Abre una vista (jog, editor) en el área izquierda de la pantalla y espera a
+        que se cierre. Sin pantalla, la vista corre como su propia aplicación."""
+        return self.pantalla.en_area(vista) if self.pantalla else vista.correr()
 
     def interrumpir(self):
         """Ctrl+C mientras corre algo."""
         ejecucion.interrumpir(self)
 
-    def _animar(self, cuadros, intervalo, final=None):
-        """Muestra una secuencia de renderables. Sin terminal, solo el último."""
-        if self.pantalla or not self.consola.is_terminal:
-            if final is not None:
-                self.consola.print(final)
-            return
-        with Live(cuadros[0], console=self.consola, auto_refresh=False) as live:
-            for c in cuadros:
-                live.update(c, refresh=True)
-                time.sleep(intervalo)
-            if final is not None:
-                live.update(final, refresh=True)
-
     def banner(self):
-        self.cubo.poner("feliz")
-        info = Text()
-        info.append(f"V+ IDLE {__version__}\n", style="bold")
-        info.append("Consola interactiva para Omron V+ / eV+\n\n", style="dim")
-        info.append("Modo actual: ", style="dim")
-        info.append("SIMULADOR", style="bold green")
-
-        def panel(**dibujo):
-            cuerpo = Table.grid(padding=(0, 3))
-            cuerpo.add_column()
-            cuerpo.add_column(vertical="middle")
-            cuerpo.add_row(self.cubo.dibujo(**dibujo), info)
-            return Panel(cuerpo, border_style="cyan", padding=(1, 2), expand=False)
-
-        # Saluda con el brazo derecho y parpadea una vez
-        pasos = ["saludo", "abajo", "saludo", "abajo", "saludo", "saludo"]
-        cuadros = [panel(brazos=b, ojos="cerrado" if i == 4 else None) for i, b in enumerate(pasos)]
-        self._animar(cuadros, 0.18, final=panel())
-        self.cubo.poner("normal")
-        self.consola.print("[dim]Prueba:[/] ENABLE POWER · HERE p1 · SET p2 = TRANS(100,450,200,0,180,0) · "
-                           "DO MOVE p2 · /ayuda\n")
+        bienvenida.banner(self)
 
     def mostrar(self, resultado, linea=""):
         if resultado.texto.startswith("Error de comunicación"):
@@ -160,23 +130,23 @@ class IDLE:
         if not resultado.ok:
             self.mostrar_error(resultado.texto)
             return
-        pinza = self._pinza(linea)
+        pinza = pinza_de_linea(linea)
         if pinza:
             self.consola.print(self.con_cubo(resultado.texto, "feliz", "green", pinza=pinza))
             return
         estilo = "green" if resultado.tipo == "movimiento" else "white"
         self.cubo.poner("listo" if resultado.tipo == "movimiento" else "normal")
+        if self.pantalla:
+            self.consola.print(resultado_chat(resultado))
+            return
         self.consola.print(Text(resultado.texto, style=estilo))
 
-    @staticmethod
-    def _pinza(linea):
-        """'abierta' / 'cerrada' si la línea es OPEN(I) / CLOSE(I), con o sin DO."""
-        palabras = linea.upper().split()
-        if palabras[:1] == ["DO"]:
-            palabras = palabras[1:]
-        return PINZA.get(palabras[0]) if palabras else None
-
     def mostrar_error(self, msg):
+        self.ultimo_error = msg
+        if self.pantalla:   # Cubo ya está en la franja, en error: aquí solo el mensaje
+            self.cubo.poner("error")
+            self.consola.print(Text(msg, style=ERROR))
+            return
         self.consola.print(self.con_cubo(msg, "error", "bold red"))
 
     def uso(self, texto):
@@ -189,7 +159,7 @@ class IDLE:
     def confirmar_en_real(self, linea: str) -> bool:
         """Con el robot real, EXECUTE pide confirmación: corre un programa entero."""
         partes = linea.split(None, 1)
-        if not (getattr(self.backend, "real", False) and partes and partes[0].upper() == "EXECUTE"):
+        if not (self.backend.real and partes and partes[0].upper() == "EXECUTE"):
             return True
         vel = self.backend.velocidad
         texto = (f"¿Ejecutar {partes[1] if len(partes) > 1 else ''} en el ROBOT REAL"
@@ -206,7 +176,7 @@ class IDLE:
             respuesta = self.pantalla.preguntar(texto)
             if respuesta is None:
                 raise EOFError
-            self.consola.print(Text.assemble((texto, "dim"), respuesta))
+            self.consola.print(Text.assemble((texto, TENUE), respuesta))
             return respuesta
         return input(texto)
 
@@ -256,8 +226,8 @@ class IDLE:
         linea = linea.strip()
         if not linea:
             return True
-        if self.pantalla:   # la línea queda en la salida, como en una terminal
-            self.consola.print(Text.assemble(("V+ ❯ ", "bold cyan"), linea))
+        if self.pantalla:   # la línea queda en la salida, como en un chat
+            self.pantalla.eco(eco_de_linea(linea))
         if linea.startswith("/"):
             return ejecutar_comando(self, linea)
         try:
@@ -278,6 +248,7 @@ class IDLE:
         return True
 
     def correr(self):
+        registro.configurar()   # los tracebacks van al archivo de registro, no a la pantalla
         self.banner()
         if self.pantalla:
             self.pantalla.correr(al_empezar=(lambda: ejecutar_comando(self, self.inicio)) if self.inicio else None)

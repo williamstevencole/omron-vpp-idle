@@ -1,4 +1,4 @@
-"""Editor de programas V+ a pantalla completa."""
+"""Editor de programas V+: en el área de la pantalla de la consola, o a pantalla completa."""
 
 from .editor import Editor, ResultadoEditor
 

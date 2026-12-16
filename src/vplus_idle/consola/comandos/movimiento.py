@@ -1,5 +1,5 @@
-"""Comandos / para trabajar con el robot: posiciones guardadas, jog y programas en
-segundo plano. Se registran en comandos.COMANDOS al importarse (ver comandos.py).
+"""Comandos para mover el robot: posiciones guardadas (/puntos, /aqui, /punto, /ir)
+y el jog con el teclado (/jog).
 
 Funcionan con el simulador y con ACE (backends.base.ConPosiciones).
 """
@@ -10,17 +10,16 @@ from rich.text import Text
 
 from omron_ace.posiciones import es_nombre_valido
 
-from ..backends import BackendAce
-from . import ejecucion
-from .comandos import comando
-from .jog import Jog
+from ...backends import Capacidad
+from ..jog import Jog
+from .base import comando, ejecutar_linea
 
 APROXIMACION_MM = 50   # /ir: altura de aproximación por defecto
 
 
 def _con_posiciones(idle):
     b = idle.backend
-    if hasattr(b, "posiciones"):
+    if Capacidad.POSICIONES in b.capacidades:
         return b
     idle.mostrar_error("Este backend no maneja posiciones.")
     return None
@@ -43,17 +42,10 @@ def _numeros(textos):
         return None
 
 
-def _ejecutar(idle, linea):
-    """Manda una instrucción como si se hubiera escrito, con la animación de Cubo."""
-    r = ejecucion.ejecutar(idle, linea)
-    idle.mostrar(r, linea)
-    return r.ok
-
-
 # ---------------------------------------------------------------------------
 # Posiciones guardadas
 # ---------------------------------------------------------------------------
-@comando("/puntos", "Posiciones guardadas en el controlador, y si son alcanzables", "/posiciones")
+@comando("/puntos", "posiciones y si se alcanzan", "/posiciones", grupo="Movimiento")
 def _puntos(idle, args):
     b = _con_posiciones(idle)
     if not b:
@@ -88,19 +80,19 @@ def _puntos(idle, args):
                        "/punto <nombre> x y z la define sin moverse[/]")
 
 
-@comando("/aqui", "Guarda la posición actual con un nombre (HERE)   /aqui <nombre>")
+@comando("/aqui", "guardar la posición actual", args="nombre", grupo="Movimiento")
 def _aqui(idle, args):
     b = _con_posiciones(idle)
     nombre = b and _nombre(idle, args, "/aqui <nombre>")
     if not nombre:
         return
     b.guardar_posicion(nombre)
-    pose = getattr(b, "pose", None)
+    pose = b.pose
     idle.consola.print(idle.con_cubo(f"{nombre} guardada" + (f": {b.fmt_pose(pose)}" if pose else ""),
                                      "listo", "green"))
 
 
-@comando("/punto", "Define una posición sin mover el robot   /punto <nombre> x y z [yaw pitch roll]")
+@comando("/punto", "definir sin moverse", args="nombre x y z", grupo="Movimiento")
 def _punto(idle, args):
     b = _con_posiciones(idle)
     nombre = b and _nombre(idle, args, "/punto <nombre> x y z [yaw pitch roll]")
@@ -121,7 +113,7 @@ def _punto(idle, args):
         idle.consola.print(idle.con_cubo(f"{nombre} definida", "listo", "green"))
 
 
-@comando("/ir", "Va a una posición guardada: se acerca por arriba y baja recto   /ir <nombre> [mm]")
+@comando("/ir", "ir a una posición guardada", args="nombre [mm]", grupo="Movimiento")
 def _ir(idle, args):
     b = _con_posiciones(idle)
     nombre = b and _nombre(idle, args, "/ir <nombre> [mm de aproximación]")
@@ -138,7 +130,7 @@ def _ir(idle, args):
     # APPRO: articular hasta quedar mm por encima; MOVES: baja en línea recta
     pasos = ([f"DO APPRO {nombre}, {mm[0]:g}"] if mm[0] else []) + [f"DO MOVES {nombre}"]
     for linea in pasos:
-        if not _ejecutar(idle, linea):
+        if not ejecutar_linea(idle, linea):
             return
     idle.consola.print(f"[dim]En {nombre}. Para alejarte: DEPARTS {mm[0]:g}[/]")
 
@@ -146,7 +138,7 @@ def _ir(idle, args):
 # ---------------------------------------------------------------------------
 # Jog
 # ---------------------------------------------------------------------------
-@comando("/jog", "Mueve el robot con el teclado, articulación por articulación (o en X Y Z)")
+@comando("/jog", "mover con el teclado", grupo="Movimiento")
 def _jog(idle, args):
     b = _con_posiciones(idle)
     if not b:
@@ -154,53 +146,27 @@ def _jog(idle, args):
     if not idle.interactivo:
         idle.mostrar_error("/jog necesita una terminal interactiva (Windows Terminal o PowerShell).")
         return
-    real = getattr(b, "real", False)
-    if getattr(b, "en_fondo", None):
+    real = b.real
+    if b.en_fondo:
         idle.mostrar_error(f"{b.en_fondo} está corriendo. Detenlo con /parar antes de usar /jog.")
         return
     if real and not idle.confirmar("¿Mover el ROBOT REAL con el teclado?",
                                    "velocidad: % de la del monitor (/velocidad); Espacio para, Esc sale"):
         return
-    if isinstance(b, BackendAce):
-        try:
-            b.pose = b.robot.where()
-            b.leer_juntas()
-        except Exception:  # noqa: BLE001
-            pass
-    titulo = b.estado_corto().split("  X")[0]
+    try:
+        b.leer_posicion()
+    except Exception:  # noqa: BLE001 - el jog arranca con la posición en caché
+        pass
     idle.cubo.poner("trabajando")
-    panel = Jog(b, titulo=titulo, real=real, pantalla_completa=idle.pantalla is not None)
-    n = idle.primer_plano(panel.correr)
+    # En el área izquierda, bajo la franja de Cubo y con el panel del robot a la vista
+    # (sin pantalla, el jog abre su propia aplicación)
+    panel = Jog(b, real=real)
+    n = idle.en_area(panel)
     if panel.aviso:
         idle.consola.print(f"[red]{escape(panel.aviso)}[/]")
     idle.cubo.poner("listo" if n else "normal")
-    pose = getattr(b, "pose", None)
-    juntas = getattr(b, "juntas", None)
+    pose, juntas = b.pose, b.juntas
     idle.consola.print(f"[dim]Jog terminado: {n} movimiento(s).[/]" +
-                       (f" [green]{b.fmt_pose(pose)}[/]" if pose and hasattr(b, "fmt_pose") else ""))
+                       (f" [green]{b.fmt_pose(pose)}[/]" if pose else ""))
     if juntas:
         idle.consola.print("[green]" + "  ".join(f"J{i}={v:.3f}" for i, v in enumerate(juntas, 1)) + "[/]")
-
-
-# ---------------------------------------------------------------------------
-# Programas en segundo plano
-# ---------------------------------------------------------------------------
-@comando("/correr", "Corre un programa sin bloquear la consola   /correr <programa>", "/fondo")
-def _correr(idle, args):
-    if len(args) != 1:
-        idle.uso("/correr <programa>")
-        return
-    b = idle.backend
-    if not isinstance(b, BackendAce):
-        # El simulador ejecuta los programas al instante: no hace falta el segundo plano
-        _ejecutar(idle, f"EXECUTE {args[0]}")
-        return
-    if b.real and not idle.confirmar(f"¿Ejecutar {args[0]} en el ROBOT REAL?",
-                                     "corre en segundo plano; /parar lo detiene"):
-        return
-    r = b.correr_en_fondo(args[0])
-    if r.ok:
-        idle.cubo.poner("trabajando")
-        idle.consola.print(idle.con_cubo(r.texto, "trabajando", "yellow"))
-    else:
-        idle.mostrar(r)

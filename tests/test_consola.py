@@ -5,7 +5,7 @@ from rich.console import Console
 
 from vplus_idle.backends import BackendAce, Simulador
 from vplus_idle.consola import IDLE
-from vplus_idle.consola.comandos import AYUDA_COMANDOS, COMANDOS, ejecutar_comando
+from vplus_idle.consola.comandos import COMANDOS, ejecutar_comando, entradas
 from vplus_idle.mascota import ANIMOS, Cubo
 
 
@@ -25,7 +25,8 @@ def test_comandos_registrados():
     for nombre in ("/ayuda", "/ace", "/conectar", "/desconectar", "/estado",
                    "/alcance", "/velocidad", "/potencia", "/parar", "/panico", "/cargar", "/guardar"):
         assert nombre in COMANDOS
-    assert "/conectar real" in AYUDA_COMANDOS and "/salir" in AYUDA_COMANDOS
+    en_la_ayuda = {e.nombre for e in entradas()}
+    assert "/conectar real" in en_la_ayuda and "/salir" in en_la_ayuda
 
 
 def test_salir(idle):
@@ -39,7 +40,7 @@ def test_comando_desconocido(idle):
 
 def test_ayuda_no_se_come_los_corchetes(idle):
     ejecutar_comando(idle, "/ayuda")
-    assert "/alcance x y z [yaw pitch roll]" in salida(idle)
+    assert "/programa [nombre]" in salida(idle)
 
 
 def test_alcance_sin_ace_avisa(idle):
@@ -63,9 +64,9 @@ def test_conectar_y_desconectar(idle, robot_falso):
 
 def test_conectar_sin_emulador(idle, monkeypatch):
     from omron_ace.emulador import EstadoAce
-    from vplus_idle.consola import comandos
+    from vplus_idle.backends import fabrica
 
-    monkeypatch.setattr(comandos, "buscar_ace", lambda: EstadoAce(ace_abierto=True))
+    monkeypatch.setattr(fabrica, "buscar_ace", lambda: EstadoAce(ace_abierto=True))
     ejecutar_comando(idle, "/conectar emulador")
     assert isinstance(idle.backend, Simulador)
     assert "no hay un controlador emulado online" in salida(idle)
@@ -104,9 +105,9 @@ class EditorFalso:
 
 @pytest.fixture
 def con_editor_falso(idle, monkeypatch):
-    from vplus_idle.consola import comandos
+    from vplus_idle.consola.comandos import programas
     EditorFalso.abiertos = []
-    monkeypatch.setattr(comandos, "Editor", EditorFalso)
+    monkeypatch.setattr(programas, "Editor", EditorFalso)
     idle.interactivo = True  # "hay terminal"
     return idle
 
@@ -190,8 +191,8 @@ def responde(idle):
 @pytest.fixture
 def con_emulador(monkeypatch):
     from omron_ace.emulador import EstadoAce
-    from vplus_idle.consola import comandos
-    monkeypatch.setattr(comandos, "buscar_ace", lambda: EstadoAce(ace_abierto=True, emuladores=[(1, 1020)]))
+    from vplus_idle.backends import fabrica
+    monkeypatch.setattr(fabrica, "buscar_ace", lambda: EstadoAce(ace_abierto=True, emuladores=[(1, 1020)]))
 
 
 def conectar_real(idle, responde, *extra):
@@ -232,8 +233,8 @@ def test_conectar_real_ip_invalida(idle, responde, robot_falso):
 
 
 def test_conectar_real_sin_ace_instalado(idle, responde, robot_falso, monkeypatch):
-    from vplus_idle.consola import comandos
-    monkeypatch.setattr(comandos, "ace_instalado", lambda: False)
+    from vplus_idle.backends import fabrica
+    monkeypatch.setattr(fabrica, "ace_instalado", lambda: False)
     responde("2")
     ejecutar_comando(idle, "/conectar")
     assert "ACE no está instalado" in salida(idle) and robot_falso == []
@@ -295,3 +296,23 @@ def test_real_execute_pide_confirmar(idle, responde, robot_falso):
 def test_confirmar_sin_terminal_acepta_numero_o_texto(idle, responde):
     responde("1", "sí", "Si", "2", "no", "", "quizas")
     assert [idle.confirmar("¿Seguro?") for _ in range(7)] == [True, True, True, False, False, False, False]
+
+
+def test_eco_de_la_linea_como_en_el_chat():
+    from vplus_idle.consola.formato import eco_de_linea
+    from vplus_idle.paleta import ACENTO as AZUL_VPLUS, NUMERO as AMBAR
+    t = eco_de_linea("MOVE TRANS(250,0,150,0,180,180)")
+    assert t.plain == "❯ MOVE TRANS(250,0,150,0,180,180)"
+    estilos = {t.plain[s.start:s.end]: str(s.style) for s in t.spans}
+    assert estilos["MOVE"] == f"bold {AZUL_VPLUS}" and estilos["250"] == AMBAR
+    assert "p1" not in estilos and eco_de_linea("/ir pick").plain == "❯ /ir pick"
+
+
+def test_resultado_de_un_movimiento_en_el_chat():
+    from vplus_idle.backends import Resultado
+    from vplus_idle.consola.formato import resultado_chat
+    from vplus_idle.paleta import NUMERO as AMBAR
+    r = Resultado("move p1 -> X=   81.099  Y= -268.528\n(enviado como DO move p1)", tipo="movimiento")
+    t = resultado_chat(r)
+    assert t.plain == "move p1 -> X=   81.099  Y= -268.528   · con DO"   # sin la línea de ruido
+    assert sum(1 for s in t.spans if str(s.style) == AMBAR) == 2

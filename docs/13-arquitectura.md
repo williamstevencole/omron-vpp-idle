@@ -21,25 +21,52 @@ omron-vpp-idle/
 │   └── vplus_idle/           Consola V+ IDLE
 │       ├── __main__.py       Argumentos (--ace, --real)
 │       ├── lenguaje.py       Palabras clave y colores de V+
+│       ├── paleta.py         Todos los colores: pantalla, editor y Cubo (ningún otro archivo escribe un #rrggbb)
+│       ├── vistas.py         El contrato Vista (jog, editor en el área de la pantalla) y EstadoBanda (lo que dice la franja)
 │       ├── consola/          La interfaz
 │       │   ├── app.py        El bucle: leer → decidir → mostrar
-│       │   ├── comandos.py   Los comandos / (registro con decorador)
-│       │   ├── comandos_robot.py  /puntos, /aqui, /punto, /ir, /jog, /correr
-│       │   ├── pantalla.py   Pantalla completa: salida, prompt y diálogos; los comandos corren en un hilo
-│       │   ├── lateral.py    Panel lateral con el robot en vivo
+│       │   ├── formato.py    Cómo se ven la línea escrita y el resultado de V+ (números en ámbar, pinza)
+│       │   ├── bienvenida.py El banner del arranque, con Cubo saludando
+│       │   ├── comandos/     Los comandos /, un archivo por tema
+│       │   │   ├── base.py       Registro con decorador (args y grupo de /ayuda) y ejecutar_comando
+│       │   │   ├── ayuda.py      /ayuda, /limpiar
+│       │   │   ├── conexion.py   /ace, /conectar, /desconectar
+│       │   │   ├── robot.py      /robot, /estado, /alcance, /velocidad, /potencia, /parar, /panico
+│       │   │   ├── programas.py  /programa, /cargar, /guardar, /correr
+│       │   │   └── movimiento.py /puntos, /aqui, /punto, /ir, /jog
+│       │   ├── pantalla.py   Pantalla completa: franja, salida y prompt (70 %) y panel lateral (30 %); los comandos corren en un hilo
+│       │   ├── salida.py     Búfer de lo impreso con rich: se vuelve a acomodar al ancho de la salida
+│       │   ├── dialogos.py   Lo que el hilo de trabajo pide: elegir(), preguntar() y en_area(vista)
+│       │   ├── recuadro.py   El recuadro del prompt y su texto gris
+│       │   ├── banda.py      Franja fija de arriba: Cubo, qué está pasando y la torre de luces
+│       │   ├── lateral.py    Panel lateral con el robot en vivo y sus articulaciones con límites
 │       │   ├── ficha.py      Ficha del robot (/robot)
-│       │   ├── jog.py        Panel del jog con las flechas
+│       │   ├── articulaciones.py  Cómo se muestra una articulación (valor, límites, fuera de rango, regla): panel, jog y ficha
+│       │   ├── jog/          Jog: mover el robot con el teclado (una vista del área)
+│       │   │   ├── area.py       La vista Jog: arma las piezas y cumple el contrato Vista
+│       │   │   ├── errores.py    Cómo se muestra un error del robot en el jog
+│       │   │   ├── niveles.py    Sistema, modo y nivel (velocidad o paso) y cómo se cambian
+│       │   │   ├── continuo.py   Jog continuo: la tecla apretada, el hilo de tick() y el candado
+│       │   │   ├── pasos.py      Modo pasos: un movimiento corto por pulsación
+│       │   │   ├── teclas.py     Qué hace cada tecla y los nombres de los ejes
+│       │   │   ├── vista.py      El dibujo del área: selectores, estado y pie
+│       │   │   └── filas.py      Una fila por articulación (con su regla) o por eje de mundo
 │       │   ├── ejecucion.py  Correr V+ en un hilo, animación y Ctrl+C
-│       │   ├── completado.py Autocompletado
+│       │   ├── completado.py Autocompletado y menú de comandos al escribir /
 │       │   ├── selector.py   Menú de opciones con flechas (Sí / No, a qué conectarse)
-│       │   └── estilos.py    Colores del prompt
-│       ├── editor/           Editor de programas a pantalla completa (/programa)
+│       │   └── estilos.py    Estilos de la pantalla, el prompt, el menú y el jog (con los colores de paleta.py)
+│       ├── editor/           Editor de programas a pantalla completa (/programa): editor.py la lógica, vista.py el dibujo
 │       ├── backends/         A quién se mandan las líneas de V+
-│       │   ├── base.py       Resultado y los contratos Backend, ConProgramas y ConPosiciones
-│       │   ├── ace.py        BackendAce: el controlador por omron_ace
+│       │   ├── base.py       Resultado, Capacidad, el contrato Backend y BackendBase (sus valores por defecto)
+│       │   ├── fabrica.py    Cómo se arma cada backend (simulador, emulador, robot real)
+│       │   ├── ace/          BackendAce: el controlador por omron_ace
+│       │   │   ├── backend.py    Conexión, comandos, programas y posiciones
+│       │   │   ├── conexion.py   Cargar la DLL y conectar sin colgarse
+│       │   │   ├── lectura.py    Lo que se lee en segundo plano y la salud del enlace
+│       │   │   └── jog.py        Jog continuo (idle.jog) y en pasos
 │       │   └── simulador/    Intérprete local de V+ y sus expresiones
 │       └── mascota/          Cubo
-│           ├── sprites.py    Datos: paleta, ojos, ánimos, brazos, pinza
+│           ├── sprites.py    Datos: ojos, ánimos, brazos, pinza
 │           └── cubo.py       Arma el dibujo con esos datos
 ├── tests/                    pytest, con un robot falso (no necesita ACE)
 ├── ejemplos/                 demo_move.py, ejemplo.v2
@@ -50,18 +77,20 @@ omron-vpp-idle/
 
 1. **Las dependencias van en una sola dirección:** `vplus_idle` → `omron_ace` ← `robot_cli`. `omron_ace` no importa nada de las interfaces. Así se puede escribir otra interfaz (gráfica, web) sin tocar la API.
 2. **Solo `omron_ace/robot.py` carga pythonnet y la DLL.** El resto se importa sin ACE, para que el simulador y las pruebas funcionen en cualquier PC. Por eso `BackendAce` importa `omron_ace.robot` recién al conectar.
-3. **La consola no sabe a quién le habla.** Todo backend cumple `backends.base.Backend`: `ejecutar(linea) -> Resultado` y `estado_corto()`. `estado_corto()` y `ficha()` se llaman varias veces por segundo para el panel lateral, así que no deben consultar al controlador: usan valores en caché.
+3. **La consola no sabe a quién le habla.** Todo backend cumple `backends.base.Backend` (lo más fácil: heredar de `BackendBase`) y la consola lo pide a `backends.fabrica`. Nunca pregunta de qué clase es: lo que un backend sabe hacer además de `ejecutar(linea) -> Resultado` lo dice en `capacidades` (`Capacidad.FONDO`, `Capacidad.PANICO`...). `estado_corto()` y `ficha()` se llaman varias veces por segundo para el panel lateral, así que no deben consultar al controlador: usan valores en caché.
 4. **Un archivo, una responsabilidad.** Si un archivo pasa de ~300 líneas o mezcla dos temas, es momento de dividirlo.
 
 ## Cómo extender
 
 | Quiero... | Dónde |
 |---|---|
-| Un comando `/` nuevo | Una función con `@comando(...)` en `vplus_idle/consola/comandos.py`. La ayuda y el autocompletado se actualizan solos. |
+| Un comando `/` nuevo | Una función con `@comando(...)` en el archivo de su tema en `vplus_idle/consola/comandos/` (uno nuevo se importa en su `__init__.py`). La ayuda y el autocompletado se actualizan solos. |
 | Otra función del robot | Un método en `omron_ace/robot.py` (ver [API de Python](06-api-python.md#agregar-una-función-nueva)) y, si hace falta, un método en `BackendAce`. |
-| Otro destino para los comandos (otro controlador, un socket...) | Una clase en `vplus_idle/backends/` que cumpla `Backend`. |
+| Otro destino para los comandos (otro controlador, un socket...) | Una clase en `vplus_idle/backends/` que herede de `BackendBase`, declare sus `capacidades` y se arme en `fabrica.py`. |
 | Más V+ en el simulador | `backends/simulador/interprete.py` (`_despachar` para el monitor, `_instruccion` para programas). |
-| Un ánimo o pose nueva de Cubo | `vplus_idle/mascota/sprites.py`. |
+| Un ánimo o pose nueva de Cubo | `vplus_idle/mascota/sprites.py` (y su `Tono` en `vplus_idle/paleta.py`). |
+| Otra vista en el área de la pantalla (como el jog o el editor) | Una clase que cumpla `vplus_idle/vistas.Vista` (su `banda()` devuelve un `EstadoBanda`); se abre con `idle.en_area(vista)`. |
+| Un color | `vplus_idle/paleta.py`, con nombre; los demás archivos lo importan de ahí. |
 | Otra interfaz (gráfica, web) | Un paquete nuevo en `src/` que use `omron_ace`. Leer la posición con un temporizador y mover en un hilo, como hace `BackendAce`. |
 | Una constante o código de V+ | `omron_ace/vplus.py`. |
 

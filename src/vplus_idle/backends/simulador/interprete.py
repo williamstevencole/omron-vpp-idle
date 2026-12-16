@@ -1,7 +1,7 @@
 """Simulador: un mini intérprete de un subconjunto de V+ para practicar sin robot.
 
 No es un emulador de eV+: los movimientos solo actualizan la pose (sin
-cinemática, límites ni colisiones).
+cinemática ni colisiones). El único límite es el del jog articular: ±180° por articulación.
 """
 
 import math
@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from omron_ace.identidad import articulaciones
 
-from ..base import FichaRobot, Resultado
+from ..base import BackendBase, Capacidad, EstadoEnlace, FichaRobot, Resultado
 from .expresiones import evaluar
 
 
@@ -20,7 +20,7 @@ INSTR_MOVIMIENTO = {"MOVE", "MOVES", "APPRO", "APPROS", "DEPART", "DEPARTS", "RE
 
 
 @dataclass
-class Simulador:
+class Simulador(BackendBase):
     nombre: str = "SIM"
     pose: list = field(default_factory=lambda: [0.0, 400.0, 300.0, 0.0, 180.0, 0.0])
     juntas: list = field(default_factory=lambda: [0.0, -90.0, 180.0, 0.0, 0.0, 0.0])  # sin cinemática
@@ -31,6 +31,12 @@ class Simulador:
     potencia: bool = False
     pinza_abierta: bool = True
     tiempo_real: bool = False  # si True, DELAY realmente espera
+
+    capacidades = frozenset({
+        Capacidad.PROGRAMAS, Capacidad.EXPORTAR, Capacidad.POSICIONES,
+        Capacidad.JOG_MUNDO, Capacidad.JOG_ARTICULAR, Capacidad.JOG_CONTINUO,
+    })
+    _articulaciones = None     # las de articulaciones = [...]; si no, ±LIMITE_JUNTAS
 
     # -- utilidades ---------------------------------------------------------
     @staticmethod
@@ -50,6 +56,36 @@ class Simulador:
             raise NameError(f"Ubicación no definida: {nombre} (usa HERE {nombre} o SET {nombre} = TRANS(...))")
         return list(self.ubicaciones[nombre])
 
+    LIMITE_JUNTAS = 180.0   # ± en cada articulación: el jog articular no pasa de aquí
+
+    def _limitar(self, i):
+        self.juntas[i] = max(-self.LIMITE_JUNTAS, min(self.LIMITE_JUNTAS, self.juntas[i]))
+
+    @property
+    def estado_enlace(self) -> EstadoEnlace:
+        """El simulador vive en memoria: sus datos siempre están al día."""
+        return EstadoEnlace()
+
+    @property
+    def articulaciones(self) -> list:
+        if self._articulaciones is not None:
+            return self._articulaciones
+        return articulaciones("", len(self.juntas), [(-self.LIMITE_JUNTAS, self.LIMITE_JUNTAS)] * len(self.juntas))
+
+    @articulaciones.setter
+    def articulaciones(self, valor):
+        self._articulaciones = valor
+
+    def nombres_conocidos(self) -> list:
+        return list(self.ubicaciones) + list(self.programas) + list(self.variables)
+
+    def poner_velocidad(self, pct):
+        self.velocidad = float(pct)
+
+    def poner_potencia(self, encender) -> str:
+        r = self.ejecutar("ENABLE POWER" if encender else "DISABLE POWER")
+        return r.texto
+
     def estado_corto(self) -> str:
         return f"SIM  pot:{'ON' if self.potencia else 'off'}  vel:{self.velocidad:g}%"
 
@@ -64,7 +100,8 @@ class Simulador:
             velocidad=self.velocidad,
             pose=tuple(self.pose),
             juntas=tuple(self.juntas),
-            articulaciones=articulaciones("", len(self.juntas)),
+            articulaciones=self.articulaciones,
+            origen_limites="del simulador",
             nota="Sin cinemática: las articulaciones solo cambian con /jog articular, "
                  "no siguen a los MOVE.",
         )
@@ -267,7 +304,9 @@ class Simulador:
         if getattr(self, "_jog", None) == clave:
             dt = min(ahora - self._jog_t, 0.25)
             if eje.startswith("j"):
-                self.juntas[int(eje[1:]) - 1] += signo * velocidad * self.JOG_GRADOS_S * dt
+                i = int(eje[1:]) - 1
+                self.juntas[i] += signo * velocidad * self.JOG_GRADOS_S * dt
+                self._limitar(i)
             else:
                 indice = {"dx": 0, "dy": 1, "dz": 2, "droll": 5}[eje]
                 rapidez = self.JOG_GRADOS_S if eje == "droll" else self.JOG_MM_S
@@ -281,6 +320,7 @@ class Simulador:
         if not 1 <= junta <= len(self.juntas):
             raise ValueError(f"El robot no tiene la articulación {junta}")
         self.juntas[junta - 1] += cambio
+        self._limitar(junta - 1)
         return tuple(self.juntas)
 
     def jog_detener(self):
@@ -291,6 +331,16 @@ class Simulador:
 
     # -- programas (backends.base.ConProgramas) ------------------------------
     MODULO = "simulador"  # el simulador no tiene módulos: todos los programas van en uno
+
+    def donde_programas(self, modulo=None) -> str:
+        return "simulador"
+
+    def titulo_programas(self) -> str:
+        return "Programas del simulador"
+
+    def exportar_programas(self) -> list:
+        return [f".PROGRAM {nombre.lower()}()\n" + "\n".join("    " + l for l in lineas) + "\n.END\n"
+                for nombre, lineas in sorted(self.programas.items())]
 
     def modulos(self) -> dict:
         return {self.MODULO: sorted(p.lower() for p in self.programas)} if self.programas else {}
