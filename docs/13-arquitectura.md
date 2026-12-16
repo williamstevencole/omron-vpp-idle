@@ -36,7 +36,8 @@ omron-vpp-idle/
 │       │   └── estilos.py    Colores de la pantalla, el prompt y el menú
 │       ├── editor/           Editor de programas a pantalla completa (/programa): editor.py la lógica, vista.py el dibujo
 │       ├── backends/         A quién se mandan las líneas de V+
-│       │   ├── base.py       Resultado y los contratos Backend, ConProgramas y ConPosiciones
+│       │   ├── base.py       Resultado, Capacidad, el contrato Backend y BackendBase (sus valores por defecto)
+│       │   ├── fabrica.py    Cómo se arma cada backend (simulador, emulador, robot real)
 │       │   ├── ace.py        BackendAce: el controlador por omron_ace
 │       │   └── simulador/    Intérprete local de V+ y sus expresiones
 │       └── mascota/          Cubo
@@ -51,7 +52,7 @@ omron-vpp-idle/
 
 1. **Las dependencias van en una sola dirección:** `vplus_idle` → `omron_ace` ← `robot_cli`. `omron_ace` no importa nada de las interfaces. Así se puede escribir otra interfaz (gráfica, web) sin tocar la API.
 2. **Solo `omron_ace/robot.py` carga pythonnet y la DLL.** El resto se importa sin ACE, para que el simulador y las pruebas funcionen en cualquier PC. Por eso `BackendAce` importa `omron_ace.robot` recién al conectar.
-3. **La consola no sabe a quién le habla.** Todo backend cumple `backends.base.Backend`: `ejecutar(linea) -> Resultado` y `estado_corto()`. `estado_corto()` y `ficha()` se llaman varias veces por segundo para el panel lateral, así que no deben consultar al controlador: usan valores en caché.
+3. **La consola no sabe a quién le habla.** Todo backend cumple `backends.base.Backend` (lo más fácil: heredar de `BackendBase`) y la consola lo pide a `backends.fabrica`. Nunca pregunta de qué clase es: lo que un backend sabe hacer además de `ejecutar(linea) -> Resultado` lo dice en `capacidades` (`Capacidad.FONDO`, `Capacidad.PANICO`...). `estado_corto()` y `ficha()` se llaman varias veces por segundo para el panel lateral, así que no deben consultar al controlador: usan valores en caché.
 4. **Un archivo, una responsabilidad.** Si un archivo pasa de ~300 líneas o mezcla dos temas, es momento de dividirlo.
 
 ## Cómo extender
@@ -60,7 +61,7 @@ omron-vpp-idle/
 |---|---|
 | Un comando `/` nuevo | Una función con `@comando(...)` en `vplus_idle/consola/comandos.py`. La ayuda y el autocompletado se actualizan solos. |
 | Otra función del robot | Un método en `omron_ace/robot.py` (ver [API de Python](06-api-python.md#agregar-una-función-nueva)) y, si hace falta, un método en `BackendAce`. |
-| Otro destino para los comandos (otro controlador, un socket...) | Una clase en `vplus_idle/backends/` que cumpla `Backend`. |
+| Otro destino para los comandos (otro controlador, un socket...) | Una clase en `vplus_idle/backends/` que herede de `BackendBase`, declare sus `capacidades` y se arme en `fabrica.py`. |
 | Más V+ en el simulador | `backends/simulador/interprete.py` (`_despachar` para el monitor, `_instruccion` para programas). |
 | Un ánimo o pose nueva de Cubo | `vplus_idle/mascota/sprites.py`. |
 | Otra interfaz (gráfica, web) | Un paquete nuevo en `src/` que use `omron_ace`. Leer la posición con un temporizador y mover en un hilo, como hace `BackendAce`. |
