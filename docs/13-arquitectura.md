@@ -25,6 +25,8 @@ omron-vpp-idle/
 │       ├── vistas.py         El contrato Vista (jog, editor en el área de la pantalla) y EstadoBanda (lo que dice la franja)
 │       ├── consola/          La interfaz
 │       │   ├── app.py        El bucle: leer → decidir → mostrar
+│       │   ├── formato.py    Cómo se ven la línea escrita y el resultado de V+ (números en ámbar, pinza)
+│       │   ├── bienvenida.py El banner del arranque, con Cubo saludando
 │       │   ├── comandos/     Los comandos /, un archivo por tema
 │       │   │   ├── base.py       Registro con decorador (args y grupo de /ayuda) y ejecutar_comando
 │       │   │   ├── ayuda.py      /ayuda, /limpiar

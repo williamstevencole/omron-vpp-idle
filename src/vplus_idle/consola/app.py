@@ -6,59 +6,33 @@ y muestra el resultado. Lo demás vive en:
 - comandos/: los comandos / (un archivo por tema).
 - ejecucion.py: correr V+ en el backend.
 - completado.py y estilos.py: autocompletado y colores del prompt.
+- formato.py y bienvenida.py: cómo se ven la línea y el resultado, y el banner.
 
 Sin terminal (pruebas, tubería) no hay pantalla completa: se lee con input() y
 se imprime directo.
 """
 
 import logging
-import re
 import sys
-import time
 from pathlib import Path
 
 from prompt_toolkit.history import FileHistory, InMemoryHistory
 from rich.console import Console
-from rich.live import Live
-from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from .. import __version__, registro
-from ..paleta import ACENTO, ERROR, NUMERO, OK, TENUE
+from .. import registro
+from ..paleta import ERROR, TENUE
 from ..backends import fabrica
 from ..mascota import Cubo
-from . import ejecucion
+from . import bienvenida, ejecucion
 from .comandos import ejecutar_comando
 from .completado import CompletadorVPlus
+from .formato import eco_de_linea, pinza_de_linea, resultado_chat
 from .selector import Opcion
 
 HISTORIAL = Path.home() / ".vplus_idle_history"
 log = logging.getLogger(__name__)
-PINZA = {"OPEN": "abierta", "OPENI": "abierta", "CLOSE": "cerrada", "CLOSEI": "cerrada"}
-
-_NUMERO = re.compile(r"(?<![\w.])[-+]?\d+(?:\.\d+)?(?![\w])")
-_ENVIADO_COMO = re.compile(r"^\(enviado como (DO) .*\)$")
-
-
-def con_numeros(texto, estilo="", color_numeros=NUMERO):
-    """Text de rich con los números en ámbar."""
-    t = Text(texto, style=estilo)
-    t.highlight_regex(_NUMERO, color_numeros)
-    return t
-
-
-def eco_de_linea(linea):
-    """La línea escrita como en el chat: "❯ /comando" en negrita, o la instrucción V+
-    en azul y sus argumentos con los números en ámbar."""
-    t = Text("❯ ", style=TENUE)
-    if linea.startswith("/") or linea.startswith("."):
-        t.append(linea, style="bold")
-        return t
-    palabra, _, resto = linea.partition(" ")
-    t.append(palabra.split("(")[0], style=f"bold {ACENTO}")
-    t.append_text(con_numeros(palabra[len(palabra.split("(")[0]):] + (" " + resto if resto else "")))
-    return t
 
 
 class IDLE:
@@ -145,48 +119,8 @@ class IDLE:
         """Ctrl+C mientras corre algo."""
         ejecucion.interrumpir(self)
 
-    def _animar(self, cuadros, intervalo, final=None):
-        """Muestra una secuencia de renderables. Sin terminal, solo el último."""
-        if self.pantalla or not self.consola.is_terminal:
-            if final is not None:
-                self.consola.print(final)
-            return
-        with Live(cuadros[0], console=self.consola, auto_refresh=False) as live:
-            for c in cuadros:
-                live.update(c, refresh=True)
-                time.sleep(intervalo)
-            if final is not None:
-                live.update(final, refresh=True)
-
     def banner(self):
-        self.cubo.poner("feliz")
-        info = Text()
-        info.append(f"V+ IDLE {__version__}\n", style="bold")
-        info.append("Consola interactiva para Omron V+ / eV+\n\n", style="dim")
-        info.append("Modo actual: ", style="dim")
-        info.append("SIMULADOR", style="bold green")
-
-        if self.pantalla:   # Cubo ya está en la franja de arriba: aquí solo el texto
-            self.consola.print(info)
-            self.consola.print("\n[dim]Prueba:[/] ENABLE POWER · HERE p1 · SET p2 = TRANS(100,450,200,0,180,0) · "
-                               "DO MOVE p2 · /ayuda\n")
-            self.cubo.poner("normal")
-            return
-
-        def panel(**dibujo):
-            cuerpo = Table.grid(padding=(0, 3))
-            cuerpo.add_column()
-            cuerpo.add_column(vertical="middle")
-            cuerpo.add_row(self.cubo.dibujo(**dibujo), info)
-            return Panel(cuerpo, border_style="cyan", padding=(1, 2), expand=False)
-
-        # Saluda con el brazo derecho y parpadea una vez
-        pasos = ["saludo", "abajo", "saludo", "abajo", "saludo", "saludo"]
-        cuadros = [panel(brazos=b, ojos="cerrado" if i == 4 else None) for i, b in enumerate(pasos)]
-        self._animar(cuadros, 0.18, final=panel())
-        self.cubo.poner("normal")
-        self.consola.print("[dim]Prueba:[/] ENABLE POWER · HERE p1 · SET p2 = TRANS(100,450,200,0,180,0) · "
-                           "DO MOVE p2 · /ayuda\n")
+        bienvenida.banner(self)
 
     def mostrar(self, resultado, linea=""):
         if resultado.texto.startswith("Error de comunicación"):
@@ -196,39 +130,16 @@ class IDLE:
         if not resultado.ok:
             self.mostrar_error(resultado.texto)
             return
-        pinza = self._pinza(linea)
+        pinza = pinza_de_linea(linea)
         if pinza:
             self.consola.print(self.con_cubo(resultado.texto, "feliz", "green", pinza=pinza))
             return
         estilo = "green" if resultado.tipo == "movimiento" else "white"
         self.cubo.poner("listo" if resultado.tipo == "movimiento" else "normal")
         if self.pantalla:
-            self.consola.print(self._resultado_chat(resultado))
+            self.consola.print(resultado_chat(resultado))
             return
         self.consola.print(Text(resultado.texto, style=estilo))
-
-    @staticmethod
-    def _resultado_chat(resultado):
-        """El resultado para el chat de la pantalla: un movimiento en verde, los números
-        en ámbar y "(enviado como DO ...)" atenuado al final de la línea de antes."""
-        color = OK if resultado.tipo == "movimiento" else ""
-        salida = Text()
-        for linea in resultado.texto.splitlines():
-            if _ENVIADO_COMO.match(linea.strip()):
-                salida.append("   · con DO", style=TENUE)
-                continue
-            if salida:
-                salida.append("\n")
-            salida.append_text(con_numeros(linea, color))
-        return salida
-
-    @staticmethod
-    def _pinza(linea):
-        """'abierta' / 'cerrada' si la línea es OPEN(I) / CLOSE(I), con o sin DO."""
-        palabras = linea.upper().split()
-        if palabras[:1] == ["DO"]:
-            palabras = palabras[1:]
-        return PINZA.get(palabras[0]) if palabras else None
 
     def mostrar_error(self, msg):
         self.ultimo_error = msg

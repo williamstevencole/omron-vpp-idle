@@ -299,7 +299,7 @@ def test_confirmar_sin_terminal_acepta_numero_o_texto(idle, responde):
 
 
 def test_eco_de_la_linea_como_en_el_chat():
-    from vplus_idle.consola.app import eco_de_linea
+    from vplus_idle.consola.formato import eco_de_linea
     from vplus_idle.paleta import ACENTO as AZUL_VPLUS, NUMERO as AMBAR
     t = eco_de_linea("MOVE TRANS(250,0,150,0,180,180)")
     assert t.plain == "❯ MOVE TRANS(250,0,150,0,180,180)"
@@ -310,9 +310,9 @@ def test_eco_de_la_linea_como_en_el_chat():
 
 def test_resultado_de_un_movimiento_en_el_chat():
     from vplus_idle.backends import Resultado
-    from vplus_idle.consola.app import IDLE as App
+    from vplus_idle.consola.formato import resultado_chat
     from vplus_idle.paleta import NUMERO as AMBAR
     r = Resultado("move p1 -> X=   81.099  Y= -268.528\n(enviado como DO move p1)", tipo="movimiento")
-    t = App._resultado_chat(r)
+    t = resultado_chat(r)
     assert t.plain == "move p1 -> X=   81.099  Y= -268.528   · con DO"   # sin la línea de ruido
     assert sum(1 for s in t.spans if str(s.style) == AMBAR) == 2
