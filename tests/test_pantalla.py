@@ -9,6 +9,8 @@ from prompt_toolkit.output import DummyOutput
 
 from vplus_idle.consola import IDLE
 
+from conftest import esperar
+
 
 @pytest.fixture
 def pantalla():
@@ -17,18 +19,15 @@ def pantalla():
         idle = IDLE(interactivo=True, input=entrada, output=DummyOutput())
         p = idle.pantalla
 
-        def escribir(texto, esperar=True):
+        def escribir(texto, desocupada=True):
             entrada.send_text(texto)
-            time.sleep(0.15)
-            t0 = time.time()
-            while esperar and p.ocupado is not None and time.time() - t0 < 5:
-                time.sleep(0.05)
+            time.sleep(0.15)        # que lleguen las teclas (y arranque el comando, si hay uno)
+            if desocupada:
+                esperar(lambda: p.ocupado is None)
 
         hilo = threading.Thread(target=idle.correr, daemon=True)
         hilo.start()
-        t0 = time.time()
-        while not p.app.is_running and time.time() - t0 < 5:
-            time.sleep(0.05)
+        esperar(lambda: p.app.is_running)
         yield idle, escribir
         if hilo.is_alive():
             entrada.send_text("\x04")   # Ctrl+D
@@ -46,8 +45,8 @@ def test_linea_v_y_salida(pantalla):
 
 def test_programa_de_varias_lineas(pantalla):
     idle, escribir = pantalla
-    escribir(".PROGRAM saludo()\r", esperar=False)
-    escribir('TYPE "hola desde el programa"\r', esperar=False)
+    escribir(".PROGRAM saludo()\r", desocupada=False)
+    escribir('TYPE "hola desde el programa"\r', desocupada=False)
     escribir(".END\r")
     escribir("EXECUTE saludo\r")
     assert "hola desde el programa" in idle.pantalla.texto()
@@ -55,8 +54,8 @@ def test_programa_de_varias_lineas(pantalla):
 
 def test_selector_dentro_de_la_pantalla(pantalla):
     idle, escribir = pantalla
-    escribir("/conectar\r", esperar=False)
-    assert idle.pantalla._selector is not None
+    escribir("/conectar\r", desocupada=False)
+    assert esperar(lambda: idle.pantalla._selector is not None)
     escribir("\x03")   # Ctrl+C cancela el selector
     assert "Conexión cancelada" in idle.pantalla.texto()
 
@@ -68,12 +67,12 @@ def test_el_selector_de_la_pantalla_tiene_las_mismas_teclas(pantalla):
     hilo = threading.Thread(target=lambda: caja.setdefault("r", idle.pantalla.elegir(
         "¿Cuál?", [Opcion("a", "Uno"), Opcion("b", "Dos"), Opcion("c", "Tres")])), daemon=True)
     hilo.start()
-    time.sleep(0.2)
-    escribir("jjk", esperar=False)           # j baja, k sube, como en el selector solo
+    assert esperar(lambda: idle.pantalla._selector is not None)
+    escribir("jjk", desocupada=False)        # j baja, k sube, como en el selector solo
     assert idle.pantalla._selector[0].indice == 1 and idle.pantalla.entrada.text == ""
-    escribir("9", esperar=False)             # no hay novena opción: no pasa nada
+    escribir("9", desocupada=False)          # no hay novena opción: no pasa nada
     assert idle.pantalla._selector is not None
-    escribir("3", esperar=False)
+    escribir("3", desocupada=False)
     hilo.join(3)
     assert caja["r"] == "c"
 
@@ -83,8 +82,7 @@ def test_robot_y_salir(pantalla):
     escribir("/robot\r")
     assert "Robot simulado" in idle.pantalla.texto()
     escribir("/salir\r")
-    time.sleep(0.3)
-    assert not idle.pantalla.app.is_running
+    assert esperar(lambda: not idle.pantalla.app.is_running)
 
 
 def test_ancho_del_panel_lateral():
@@ -122,10 +120,7 @@ def pantalla_de(request):
         p = idle.pantalla
         hilo = threading.Thread(target=idle.correr, daemon=True)
         hilo.start()
-        t0 = time.time()
-        while not p.app.is_running and time.time() - t0 < 5:
-            time.sleep(0.05)
-        time.sleep(0.2)
+        esperar(lambda: p.app.is_running and p.salida.ancho_dibujado is not None)   # ya se dibujó
         yield idle, entrada, tam
         if p._vista:
             p._vista[0].al_terminar(None)
@@ -138,42 +133,37 @@ def pantalla_de(request):
         assert not hilo.is_alive()
 
 
-def _redibujar(p):
-    p.app.invalidate()
-    time.sleep(0.3)
-
-
 def test_la_salida_usa_todo_el_ancho_y_se_acomoda(pantalla_de):
     from vplus_idle.consola.pantalla import MARGEN_DER, MARGEN_IZQ, ancho_lateral
     from rich.text import Text
 
     idle, _, tam = pantalla_de
     p = idle.pantalla
-    _redibujar(p)
     # 200 columnas: panel de 60, separador, y la salida entre los márgenes
     esperado = 200 - ancho_lateral(200) - 1 - MARGEN_IZQ - MARGEN_DER
-    assert p.ancho_salida() == esperado == idle.consola.width
+    assert esperar(lambda: p.ancho_salida() == esperado)
+    assert idle.consola.width == esperado
     idle.consola.print(Text("palabra " * 40))           # 320 columnas de texto
     largas = [l for l in p.texto().splitlines() if l.startswith("palabra")]
     assert len(largas) == 3 and max(map(len, largas)) > esperado - 10
 
     tam[1] = 120                                         # la terminal se achica
-    _redibujar(p)
-    assert p.ancho_salida() == 120 - ancho_lateral(120) - 1 - MARGEN_IZQ - MARGEN_DER
+    assert esperar(lambda: p.ancho_salida() == 120 - ancho_lateral(120) - 1 - MARGEN_IZQ - MARGEN_DER)
     largas = [l for l in p.texto().splitlines() if l.startswith("palabra")]
     assert len(largas) > 3 and max(map(len, largas)) <= p.ancho_salida()
 
     tam[1] = 200                                         # y vuelve a crecer
-    _redibujar(p)
+    assert esperar(lambda: p.ancho_salida() == esperado)
     assert len([l for l in p.texto().splitlines() if l.startswith("palabra")]) == 3
 
 
 def test_lo_de_un_comando_va_con_sangria(pantalla_de):
     idle, entrada, _ = pantalla_de
+    p = idle.pantalla
     entrada.send_text("HERE p1\r")
-    time.sleep(0.5)
+    assert esperar(lambda: "❯ HERE p1" in p.texto() and p.ocupado is None)
     entrada.send_text("/puntos\r")
-    time.sleep(0.6)
+    assert esperar(lambda: "Posiciones guardadas" in p.texto() and p.ocupado is None)
     texto = idle.pantalla.texto()
     assert "\n\n❯ /puntos\n  ⎿ " in texto
     # la tabla no se aplasta: cabe entera en el ancho
@@ -229,7 +219,10 @@ class VistaFalsa:
 
 
 def _pantalla_en_texto(p):
+    """Lo último que se dibujó en la terminal, como texto."""
     pantalla = p.app.renderer._last_screen
+    if pantalla is None:
+        return ""
     filas, columnas = p._alto(), p._columnas()
     return "\n".join("".join(pantalla.data_buffer[y][x].char for x in range(columnas)) for y in range(filas))
 
@@ -240,27 +233,23 @@ def test_una_vista_en_el_area_izquierda(pantalla_de):
     vista, caja = VistaFalsa(), {}
     hilo = threading.Thread(target=lambda: caja.setdefault("r", idle.en_area(vista)), daemon=True)
     hilo.start()
-    time.sleep(0.3)
-    assert vista.eventos == ["abrir"] and callable(vista.al_terminar)
-    _redibujar(p)
+    assert esperar(lambda: vista.eventos == ["abrir"]) and callable(vista.al_terminar)
+    assert esperar(lambda: "VISTA FALSA" in _pantalla_en_texto(p))
     visto = _pantalla_en_texto(p)
-    assert "VISTA FALSA" in visto
     assert "Jog articular" in visto and "Moviendo J4 en +" in visto   # la franja, de la vista
     assert "Articulaciones" in visto or "Robot" in visto              # el panel sigue ahí
     assert "Tab completa" not in visto                                 # sin prompt ni atajos
 
     entrada.send_text("x")          # las teclas van a la vista, no al prompt
-    time.sleep(0.2)
-    assert vista.eventos[-1] == "x" and p.entrada.text == ""
+    assert esperar(lambda: vista.eventos[-1] == "x") and p.entrada.text == ""
 
     entrada.send_text("q")          # la vista se cierra con su resultado
     hilo.join(3)
     assert caja["r"] == "hecho" and vista.eventos[-1] == "cerrar"
-    _redibujar(p)
-    assert "VISTA FALSA" not in _pantalla_en_texto(p) and "Tab completa" in _pantalla_en_texto(p)
+    assert esperar(lambda: "Tab completa" in _pantalla_en_texto(p))
+    assert "VISTA FALSA" not in _pantalla_en_texto(p)
     entrada.send_text("SPEED 20\r")  # el prompt vuelve a tener el foco
-    time.sleep(0.5)
-    assert "❯ SPEED 20" in p.texto()
+    assert esperar(lambda: "❯ SPEED 20" in p.texto())
 
 
 def test_ctrl_c_cierra_una_vista_que_no_lo_atiende(pantalla_de):
@@ -268,7 +257,7 @@ def test_ctrl_c_cierra_una_vista_que_no_lo_atiende(pantalla_de):
     vista, caja = VistaFalsa(), {}
     hilo = threading.Thread(target=lambda: caja.setdefault("r", idle.en_area(vista)), daemon=True)
     hilo.start()
-    time.sleep(0.3)
+    assert esperar(lambda: vista.eventos == ["abrir"])
     entrada.send_text("\x03")
     hilo.join(3)
     assert not hilo.is_alive() and caja["r"] is None and idle.pantalla._vista is None
@@ -311,12 +300,12 @@ def test_al_cerrar_corre_fuera_del_bucle_y_no_congela(pantalla_de):
 
     hilo = threading.Thread(target=abrir, daemon=True)
     hilo.start()
-    time.sleep(0.3)
+    assert esperar(lambda: vista.eventos == ["abrir"])
     entrada.send_text("q")
-    time.sleep(0.2)                 # al_cerrar está durmiendo: la pantalla sigue viva
+    assert esperar(lambda: "hilo" in vista.cierre)   # al_cerrar está durmiendo: la pantalla sigue viva
     entrada.send_text("SPEED")
-    time.sleep(0.15)
-    assert hilo.is_alive() and p.entrada.text == "SPEED"
+    assert esperar(lambda: p.entrada.text == "SPEED")
+    assert hilo.is_alive()
     hilo.join(3)
     assert caja["r"] == "hecho" and vista.eventos[-1] == "cerrar"
     assert vista.cierre["hilo"] is hilo                 # en el hilo que esperaba la vista
@@ -332,13 +321,12 @@ def test_ctrl_c_en_el_editor_sale_como_ctrl_q(pantalla_de):
     editor, caja = Editor("pick", [".PROGRAM pick()", ".END"], lambda l: []), {}
     hilo = threading.Thread(target=lambda: caja.setdefault("r", idle.en_area(editor)), daemon=True)
     hilo.start()
-    time.sleep(0.3)
+    assert esperar(lambda: p._vista is not None)
     entrada.send_text("x")
-    time.sleep(0.1)
+    assert esperar(lambda: editor.texto.text.startswith("x"))
     entrada.send_text("\x03")      # con cambios: pregunta, no cierra
-    time.sleep(0.2)
+    assert esperar(lambda: editor.banda().titular == "¿Salir sin guardar?")
     assert hilo.is_alive() and p._vista is not None
-    assert editor.banda().titular == "¿Salir sin guardar?"
     entrada.send_text("\x03")      # el segundo sale sin guardar, con resultado
     hilo.join(3)
     r = caja["r"]
@@ -360,15 +348,14 @@ def test_ctrl_s_en_la_pantalla_guarda_sin_congelarla(pantalla_de):
     editor, caja = Editor("pick", [".PROGRAM pick()", ".END"], lento), {}
     hilo = threading.Thread(target=lambda: caja.setdefault("r", idle.en_area(editor)), daemon=True)
     hilo.start()
-    time.sleep(0.3)
+    assert esperar(lambda: p._vista is not None)
     entrada.send_text("x\x13")
-    time.sleep(0.15)
-    assert editor.guardando and editor.mensaje == "Guardando…"
+    assert esperar(lambda: editor.guardando and editor.mensaje == "Guardando…")
     entrada.send_text("y")          # se puede seguir escribiendo mientras se guarda
-    time.sleep(0.15)
-    assert editor.texto.text.startswith("xy")
-    time.sleep(0.5)
-    assert not editor.guardando and guardados == [["x.PROGRAM pick()", ".END"]]
+    assert esperar(lambda: editor.texto.text.startswith("xy"))
+    # Terminó cuando la barra deja de decir "Guardando…" (_aplicar_guardado la cambia al final)
+    assert esperar(lambda: not editor.guardando and editor.mensaje != "Guardando…")
+    assert guardados == [["x.PROGRAM pick()", ".END"]]
     assert editor.modificado         # la "y" llegó después de lo que se guardó
     entrada.send_text("\x11\x11")
     hilo.join(3)

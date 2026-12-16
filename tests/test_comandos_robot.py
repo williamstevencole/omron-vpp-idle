@@ -1,7 +1,5 @@
 """Posiciones guardadas, jog, salida en vivo y programas en segundo plano."""
 
-import time
-
 import pytest
 from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
@@ -15,6 +13,8 @@ from vplus_idle.consola.comandos import ejecutar_comando, entradas
 from vplus_idle.consola.jog import Jog
 from vplus_idle.consola.jog_vista import dibujar
 from vplus_idle.vistas import EstadoBanda
+
+from conftest import esperar
 
 
 @pytest.fixture
@@ -391,14 +391,13 @@ def test_jog_bucle_sobrevive_a_un_error_inesperado():
 
     j.tick = tick_que_falla
     j.al_abrir()
-    time.sleep(0.15)
+    assert esperar(lambda: "algo raro" in j.aviso)  # lo último que hace _fallo_inesperado
     assert j._hilo.is_alive()               # el hilo sigue
     assert not j.moviendo and j.tecla is None and ("detener",) in b.llamadas
     assert j.mensaje == ("error", "algo raro") and "algo raro" in j.aviso
     assert j.banda().linea2 != "Moviendo…"
     j.pulsar("dy", 1)                       # y el jog vuelve a responder
-    time.sleep(0.15)
-    assert ("mover", "dy", 1, 10) in b.llamadas
+    assert esperar(lambda: ("mover", "dy", 1, 10) in b.llamadas)
     j.al_cerrar()
 
 
@@ -409,7 +408,7 @@ def test_jog_al_cerrar_desde_otro_hilo():
     j.al_terminar = lambda r: None
     j.al_abrir()
     j.pulsar("dx", 1)
-    time.sleep(0.1)
+    assert esperar(lambda: b.llamadas)      # el hilo ya está moviendo
     cierre = threading.Thread(target=j.al_cerrar)
     cierre.start()
     cierre.join(timeout=2)
@@ -647,7 +646,7 @@ def test_jog_continuo_como_vista_para_el_hilo_al_cerrar():
     j.al_abrir()
     assert j._hilo is not None and j._hilo.is_alive()
     j.pulsar("dx", 1)
-    time.sleep(0.15)
+    assert esperar(lambda: b.llamadas)
     j.al_cerrar()
     assert j._hilo is None and b.llamadas[0][0] == "mover" and b.llamadas[-1] == ("terminar",)
 

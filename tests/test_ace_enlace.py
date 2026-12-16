@@ -14,20 +14,11 @@ from vplus_idle.consola import banda
 from vplus_idle.consola.lateral import panel_lateral
 from vplus_idle.mascota import Cubo
 
-from conftest import RobotFalso
+from conftest import RobotFalso, esperar
 
 
 def _texto(fragmentos):
     return "".join(t for _, t in fragmentos)
-
-
-def _esperar(condicion, segundos=3.0):
-    limite = time.monotonic() + segundos
-    while time.monotonic() < limite:
-        if condicion():
-            return True
-        time.sleep(0.01)
-    return condicion()
 
 
 # -- conexión abandonada ---------------------------------------------------------
@@ -59,7 +50,7 @@ def test_conexion_que_llega_tarde_se_cierra(robot_falso, monkeypatch):
     with pytest.raises(ConnectionError, match="no respondió"):
         BackendAce("127.0.0.1", 1020, timeout=0.05)
     seguir.set()                    # el controlador por fin responde
-    assert _esperar(lambda: creados and creados[0].cerrado)
+    assert esperar(lambda: creados and creados[0].cerrado)
 
 
 def test_conexion_tardia_que_falla_al_cerrar_no_revienta(robot_falso, monkeypatch):
@@ -75,8 +66,8 @@ def test_conexion_tardia_que_falla_al_cerrar_no_revienta(robot_falso, monkeypatc
     with pytest.raises(ConnectionError):
         BackendAce("127.0.0.1", 1020, timeout=0.05)
     seguir.set()
-    assert _esperar(lambda: creados and creados[0].cerrado)
-    assert _esperar(lambda: any("No pude cerrar la conexión abandonada" in m for m in registrados))
+    assert esperar(lambda: creados and creados[0].cerrado)
+    assert esperar(lambda: any("No pude cerrar la conexión abandonada" in m for m in registrados))
 
 
 def test_conexion_a_tiempo_no_se_cierra(backend_ace, robot_falso):
@@ -123,7 +114,7 @@ def test_ace_hilo_marca_la_lectura_mala(backend_ace, robot_falso):
         raise ConnectionError("Connection lost")
 
     robot_falso[0].joints = caido
-    assert _esperar(lambda: backend_ace.estado_enlace.error == "Connection lost")
+    assert esperar(lambda: backend_ace.estado_enlace.error == "Connection lost")
 
 
 def test_ace_sin_lecturas_recientes(backend_ace, monkeypatch):

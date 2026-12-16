@@ -1,6 +1,7 @@
 """Fixtures comunes. RobotFalso imita a omron_ace.robot.AceRobot sin ACE ni pythonnet."""
 
 import sys
+import time
 import types
 
 import pytest
@@ -30,6 +31,17 @@ def _home_temporal(tmp_path, monkeypatch):
     for manejador in list(log.handlers):
         log.removeHandler(manejador)
         manejador.close()
+
+
+def esperar(condicion, tope=5):
+    """Espera hasta que condicion() sea verdadera, mirando cada 10 ms; como mucho `tope`
+    segundos. Devuelve el último valor de condicion() (las pruebas lo afirman)."""
+    limite = time.monotonic() + tope
+    while time.monotonic() < limite:
+        if condicion():
+            return True
+        time.sleep(0.01)
+    return condicion()
 
 
 class LinkFalso:
