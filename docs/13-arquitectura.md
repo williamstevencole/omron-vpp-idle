@@ -42,12 +42,18 @@ omron-vpp-idle/
 │       │   ├── lateral.py    Panel lateral con el robot en vivo y sus articulaciones con límites
 │       │   ├── ficha.py      Ficha del robot (/robot)
 │       │   ├── articulaciones.py  Cómo se muestra una articulación (valor, límites, fuera de rango, regla): panel, jog y ficha
-│       │   ├── jog.py        Jog: estado, modos, hilos y llamadas al backend
-│       │   ├── jog_vista.py  Jog: el dibujo del área y sus teclas
+│       │   ├── jog/          Jog: mover el robot con el teclado (una vista del área)
+│       │   │   ├── jog.py        La vista Jog: arma las piezas y cumple el contrato Vista
+│       │   │   ├── niveles.py    Sistema, modo y nivel (velocidad o paso) y cómo se cambian
+│       │   │   ├── continuo.py   Jog continuo: la tecla apretada, el hilo de tick() y el candado
+│       │   │   ├── pasos.py      Modo pasos: un movimiento corto por pulsación
+│       │   │   ├── teclas.py     Qué hace cada tecla y los nombres de los ejes
+│       │   │   ├── vista.py      El dibujo del área: selectores, estado y pie
+│       │   │   └── filas.py      Una fila por articulación (con su regla) o por eje de mundo
 │       │   ├── ejecucion.py  Correr V+ en un hilo, animación y Ctrl+C
 │       │   ├── completado.py Autocompletado y menú de comandos al escribir /
 │       │   ├── selector.py   Menú de opciones con flechas (Sí / No, a qué conectarse)
-│       │   └── estilos.py    Estilos de la pantalla, el prompt y el menú (con los colores de paleta.py)
+│       │   └── estilos.py    Estilos de la pantalla, el prompt, el menú y el jog (con los colores de paleta.py)
 │       ├── editor/           Editor de programas a pantalla completa (/programa): editor.py la lógica, vista.py el dibujo
 │       ├── backends/         A quién se mandan las líneas de V+
 │       │   ├── base.py       Resultado, Capacidad, el contrato Backend y BackendBase (sus valores por defecto)

@@ -1,6 +1,6 @@
 """Cómo se muestra una articulación: su valor, sus límites, su nombre corto y la regla.
 
-Una sola regla para el panel lateral (lateral.py), el jog (jog.py) y la ficha de
+Una sola regla para el panel lateral (lateral.py), el jog (jog/) y la ficha de
 /robot (ficha.py), así los tres dicen lo mismo de la misma articulación:
 
     J1 hombro   -44.41 °    -135° ├──────┃──┼─────────┤ +135°

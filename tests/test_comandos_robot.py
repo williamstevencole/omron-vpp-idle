@@ -11,7 +11,7 @@ from vplus_idle.backends import BackendBase, Capacidad, Simulador
 from vplus_idle.consola import IDLE
 from vplus_idle.consola.comandos import ejecutar_comando, entradas
 from vplus_idle.consola.jog import Jog
-from vplus_idle.consola.jog_vista import dibujar
+from vplus_idle.consola.jog.vista import dibujar
 from vplus_idle.vistas import EstadoBanda
 
 from conftest import esperar

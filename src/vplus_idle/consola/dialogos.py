@@ -7,7 +7,7 @@ usuario, lo piden aquí y esperan la respuesta:
 - en_area(vista): el jog y el editor se dibujan en la parte izquierda, debajo de la
   franja, en lugar de la salida y el prompt. La franja y el panel siguen a la vista.
 
-La vista de en_area cumple vistas.Vista (jog.py, editor/): contenedor(), teclas(),
+La vista de en_area cumple vistas.Vista (jog/, editor/): contenedor(), teclas(),
 foco(), estilo(), banda() -> EstadoBanda | None, al_abrir(), al_cerrar(), correr() y
 el atributo al_terminar, que asigna la pantalla.
 
