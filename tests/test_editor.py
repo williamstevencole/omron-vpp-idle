@@ -4,6 +4,7 @@ from prompt_toolkit.input import create_pipe_input
 from prompt_toolkit.output import DummyOutput
 
 from vplus_idle.editor import Editor
+from vplus_idle.vistas import EstadoBanda
 
 CTRL_S, CTRL_Q, CTRL_E = "\x13", "\x11", "\x05"
 PROGRAMA = [".PROGRAM pick()", "    MOVE p1", ".END"]
@@ -167,7 +168,7 @@ def test_salir_con_cambios_no_termina_a_la_primera():
     editor.texto.text = "x" + editor.texto.text
     pulsar(editor, "c-q")
     assert resultados == []
-    assert editor.banda()["titular"] == "¿Salir sin guardar?"
+    assert editor.banda().titular == "¿Salir sin guardar?"
     pulsar(editor, "c-q")
     assert not resultados[0].guardado and resultados[0].lineas[0] == "x.PROGRAM pick()"
 
@@ -195,32 +196,32 @@ def test_en_area_sin_pantalla_corre_el_editor():
 
 def test_banda_mientras_se_edita():
     editor = Editor("pick", list(PROGRAMA), lambda l: [], destino="ACE · módulo pick")
-    assert editor.banda() == {"animo": "normal", "titular": "Editando pick",
-                              "linea2": "ACE · módulo pick", "linea3": "Ctrl+S guarda, Ctrl+Q sale."}
+    assert editor.banda() == EstadoBanda("normal", "Editando pick", "ACE · módulo pick",
+                                         "Ctrl+S guarda, Ctrl+Q sale.")
 
 
 def test_banda_guardado_con_un_error():
     lineas = [".PROGRAM pick()", "    APPRO alimentador 50", ".END"]
     editor = Editor("pick", lineas, lambda l: [(2, "falta la coma antes de 50")])
     pulsar(editor, "c-s")
-    assert editor.banda() == {"animo": "error", "titular": "Guardado con un error",
-                              "linea2": "Línea 2: APPRO alimentador 50", "linea3": "Ctrl+E lleva a la línea."}
+    assert editor.banda() == EstadoBanda("error", "Guardado con un error", "Línea 2: APPRO alimentador 50",
+                                         "Ctrl+E lleva a la línea.")
     assert editor.mensaje == "Error de sintaxis en la línea 2: falta la coma antes de 50"
     editor.texto.text = "x" + editor.texto.text    # al editar, vuelve a "Editando"
-    assert editor.banda()["animo"] == "normal"
+    assert editor.banda().animo == "normal"
 
 
 def test_banda_varios_errores_y_guardado_bien():
     lineas = [".PROGRAM pick()", "    MOVE p1", "    APPRO p1 50", ".END"]
     editor = Editor("pick", lineas, lambda l: [2, 3])
     pulsar(editor, "c-s")
-    assert editor.banda()["titular"] == "Guardado con 2 errores"
+    assert editor.banda().titular == "Guardado con 2 errores"
     pulsar(editor, "c-e")
-    assert editor.banda()["linea2"] == "Línea 2: MOVE p1"
+    assert editor.banda().linea2 == "Línea 2: MOVE p1"
 
     editor = Editor("pick", list(PROGRAMA), lambda l: [], destino="simulador")
     pulsar(editor, "c-s")
-    assert editor.banda()["animo"] == "listo" and editor.banda()["linea2"] == "simulador"
+    assert editor.banda().animo == "listo" and editor.banda().linea2 == "simulador"
 
 
 def test_banda_si_no_se_guardo():
@@ -229,8 +230,8 @@ def test_banda_si_no_se_guardo():
 
     editor = Editor("pick", list(PROGRAMA), falla)
     pulsar(editor, "c-s")
-    assert editor.banda()["animo"] == "error" and editor.banda()["titular"] == "No se guardó"
-    assert editor.banda()["linea2"] == "La última línea debe ser .END"
+    assert editor.banda().animo == "error" and editor.banda().titular == "No se guardó"
+    assert editor.banda().linea2 == "La última línea debe ser .END"
 
 
 def test_atajos_bajan_de_linea_sin_cortarse():
@@ -262,7 +263,7 @@ def test_ctrl_c_sale_como_ctrl_q():
     editor.al_terminar = resultados.append
     editor.texto.text = "x" + editor.texto.text
     pulsar(editor, "c-c")           # con cambios, primero pregunta
-    assert resultados == [] and editor.banda()["titular"] == "¿Salir sin guardar?"
+    assert resultados == [] and editor.banda().titular == "¿Salir sin guardar?"
     pulsar(editor, "c-c")
     assert len(resultados) == 1 and resultados[0] is not None
     assert not resultados[0].guardado and resultados[0].lineas[0] == "x.PROGRAM pick()"

@@ -32,15 +32,9 @@ Lo que el hilo necesita del usuario se resuelve aquí sin salir de la pantalla:
 - en_primer_plano(): algo con su propia aplicación: la pantalla se cierra, corre, y
   la pantalla vuelve con todo lo que había.
 
-Contrato de una vista para en_area (jog.py, editor/):
-    contenedor()  -> Container de prompt_toolkit que ocupa el área.
-    teclas()      -> KeyBindings; mientras la vista está abierta tienen prioridad.
-    foco()        -> (opcional) lo que se enfoca al abrir, o None.
-    estilo()      -> (opcional) Style que se agrega al de la pantalla.
-    banda()       -> (opcional) None o dict(animo, titular, linea2, linea3) para la franja.
-    al_abrir() / al_cerrar()  -> (opcionales) al mostrarse y al quitarse.
-    al_terminar   -> lo asigna la pantalla; la vista llama self.al_terminar(resultado)
-                     para cerrarse, y en_area devuelve ese resultado.
+La vista de en_area cumple vistas.Vista (jog.py, editor/): contenedor(), teclas(),
+foco(), estilo(), banda() -> EstadoBanda | None, al_abrir(), al_cerrar(), correr() y
+el atributo al_terminar, que asigna la pantalla.
 """
 
 import io
@@ -66,10 +60,11 @@ from rich.console import Console, ConsoleDimensions
 
 from ..lenguaje import VPlusLexer
 from ..paleta import TENUE, TONOS
+from ..vistas import Vista
 from . import banda
 from .estilos import ESTILO_PANTALLA, ESTILO_PROMPT
 from .lateral import panel_lateral
-from .selector import ESTILO_SELECTOR, Selector
+from .selector import ESTILO_SELECTOR, Selector, teclas_selector
 
 MAX_BLOQUES = 3000         # historial de la salida (cada print es un bloque)
 ANCHO_MINIMO_LATERAL = 90  # con menos columnas se esconde el panel
@@ -438,13 +433,13 @@ class Pantalla:
         ])
 
     def _estado_banda(self):
-        if self._vista is not None and hasattr(self._vista[0], "banda"):
+        if self._vista is not None:
             try:
-                datos = self._vista[0].banda()
+                e = self._vista[0].banda()
             except Exception:  # noqa: BLE001 - la franja no puede tumbar la pantalla
-                datos = None
-            if datos:
-                return banda.de_vista(datos)
+                e = None
+            if e is not None:
+                return banda.de_vista(e)
         esperando = None
         if self._pregunta is not None:
             esperando = self._pregunta[0]
@@ -470,32 +465,6 @@ class Pantalla:
         kb = KeyBindings()
         en_selector = Condition(lambda: self._selector is not None)
         en_vista = Condition(lambda: self._vista is not None)
-
-        @kb.add("up", filter=en_selector)
-        @kb.add("s-tab", filter=en_selector)
-        def _arriba(event):
-            self._selector[0].subir()
-
-        @kb.add("down", filter=en_selector)
-        @kb.add("tab", filter=en_selector)
-        def _abajo(event):
-            self._selector[0].bajar()
-
-        @kb.add("enter", filter=en_selector)
-        def _elegir(event):
-            self._responder_selector(self._selector[0].elegida())
-
-        @kb.add("escape", filter=en_selector, eager=True)
-        def _cancelar(event):
-            self._responder_selector(None)
-
-        for n in range(1, 10):
-            @kb.add(str(n), filter=en_selector)
-            def _numero(event, i=n - 1):
-                s = self._selector[0]
-                if i < len(s.opciones):
-                    s.indice = i
-                    self._responder_selector(s.elegida())
 
         @kb.add("c-c")
         def _ctrl_c(event):
@@ -531,7 +500,10 @@ class Pantalla:
         def _limpiar(event):
             self.limpiar()
 
-        return kb
+        # El selector (elegir()), con las mismas teclas que cuando corre solo
+        return merge_key_bindings([
+            kb, teclas_selector(lambda: self._selector[0], lambda event, valor: self._responder_selector(valor),
+                                en_selector)])
 
     def _alto(self):
         try:
@@ -613,6 +585,8 @@ class Pantalla:
         """Muestra 'vista' en el área izquierda, debajo de la franja, y espera a que se
         cierre (vista.al_terminar(resultado)). Se llama desde el hilo de trabajo.
         Devuelve el resultado con que se cerró (None con Ctrl+C si la vista no lo atiende)."""
+        if not isinstance(vista, Vista):
+            raise TypeError(f"{type(vista).__name__} no cumple el contrato vistas.Vista")
         if not self.app.is_running:
             return vista.correr()
         listo, caja = threading.Event(), {}
@@ -637,17 +611,16 @@ class Pantalla:
             try:
                 vista.al_terminar = terminar
                 contenedor = vista.contenedor()
-                teclas = vista.teclas() if hasattr(vista, "teclas") else None
-                estilo = vista.estilo() if hasattr(vista, "estilo") else None
+                teclas = vista.teclas()
+                estilo = vista.estilo()
                 estilo = merge_styles([self._estilo_base, estilo]) if estilo else self._estilo_base
                 self._vista = (vista, contenedor, teclas, estilo, listo, caja)
-                foco = vista.foco() if hasattr(vista, "foco") else None
+                foco = vista.foco()
                 try:
                     self.app.layout.focus(foco if foco is not None else contenedor)
                 except ValueError:   # nada enfocable: que el prompt escondido no reciba teclas
                     self.app.layout.focus(self._ancla)
-                if hasattr(vista, "al_abrir"):
-                    vista.al_abrir()
+                vista.al_abrir()
                 caja["abierta"] = True
                 self.app.invalidate()
             except BaseException as e:  # noqa: BLE001 - se relanza en el hilo de trabajo
@@ -659,7 +632,7 @@ class Pantalla:
         self._en_el_bucle(abrir)
         listo.wait()
         # La vista ya salió del área: lo que tarde al_cerrar no congela la pantalla
-        if caja.get("abierta") and hasattr(vista, "al_cerrar"):
+        if caja.get("abierta"):
             try:
                 vista.al_cerrar()
             except Exception as e:  # noqa: BLE001 - se relanza abajo

@@ -61,6 +61,23 @@ def test_selector_dentro_de_la_pantalla(pantalla):
     assert "Conexión cancelada" in idle.pantalla.texto()
 
 
+def test_el_selector_de_la_pantalla_tiene_las_mismas_teclas(pantalla):
+    from vplus_idle.consola.selector import Opcion
+    idle, escribir = pantalla
+    caja = {}
+    hilo = threading.Thread(target=lambda: caja.setdefault("r", idle.pantalla.elegir(
+        "¿Cuál?", [Opcion("a", "Uno"), Opcion("b", "Dos"), Opcion("c", "Tres")])), daemon=True)
+    hilo.start()
+    time.sleep(0.2)
+    escribir("jjk", esperar=False)           # j baja, k sube, como en el selector solo
+    assert idle.pantalla._selector[0].indice == 1 and idle.pantalla.entrada.text == ""
+    escribir("9", esperar=False)             # no hay novena opción: no pasa nada
+    assert idle.pantalla._selector is not None
+    escribir("3", esperar=False)
+    hilo.join(3)
+    assert caja["r"] == "c"
+
+
 def test_robot_y_salir(pantalla):
     idle, escribir = pantalla
     escribir("/robot\r")
@@ -194,15 +211,21 @@ class VistaFalsa:
     def foco(self):
         return self.ventana
 
+    def estilo(self):
+        return None
+
     def banda(self):
-        return {"animo": "trabajando", "titular": "Jog articular", "linea2": "Moviendo J4 en +",
-                "linea3": "Suelta la tecla para parar."}
+        from vplus_idle.vistas import EstadoBanda
+        return EstadoBanda("trabajando", "Jog articular", "Moviendo J4 en +", "Suelta la tecla para parar.")
 
     def al_abrir(self):
         self.eventos.append("abrir")
 
     def al_cerrar(self):
         self.eventos.append("cerrar")
+
+    def correr(self):
+        return "sola"
 
 
 def _pantalla_en_texto(p):
@@ -315,7 +338,7 @@ def test_ctrl_c_en_el_editor_sale_como_ctrl_q(pantalla_de):
     entrada.send_text("\x03")      # con cambios: pregunta, no cierra
     time.sleep(0.2)
     assert hilo.is_alive() and p._vista is not None
-    assert editor.banda()["titular"] == "¿Salir sin guardar?"
+    assert editor.banda().titular == "¿Salir sin guardar?"
     entrada.send_text("\x03")      # el segundo sale sin guardar, con resultado
     hilo.join(3)
     r = caja["r"]

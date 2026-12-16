@@ -13,6 +13,7 @@ from vplus_idle.backends import BackendBase, Capacidad, Simulador
 from vplus_idle.consola import IDLE
 from vplus_idle.consola.comandos import AYUDA_COMANDOS, ejecutar_comando
 from vplus_idle.consola.jog import Jog
+from vplus_idle.vistas import EstadoBanda
 
 
 @pytest.fixture
@@ -392,7 +393,7 @@ def test_jog_bucle_sobrevive_a_un_error_inesperado():
     assert j._hilo.is_alive()               # el hilo sigue
     assert not j.moviendo and j.tecla is None and ("detener",) in b.llamadas
     assert j.mensaje == ("error", "algo raro") and "algo raro" in j.aviso
-    assert j.banda()["linea2"] != "Moviendo…"
+    assert j.banda().linea2 != "Moviendo…"
     j.pulsar("dy", 1)                       # y el jog vuelve a responder
     time.sleep(0.15)
     assert ("mover", "dy", 1, 10) in b.llamadas
@@ -535,8 +536,8 @@ def test_jog_mientras_se_mueve_dice_que_y_con_que_tecla():
     j.elegir_junta(4)
     j.moviendo, j.tecla = True, ("j4", 1)
     assert ("class:jog-moviendo", "▲ J4 +  moviendo mientras mantengas ↑") in j._dibujar()
-    assert j.banda() == {"animo": "trabajando", "titular": "Jog articular, continuo",
-                         "linea2": "Moviendo J4 en +", "linea3": "Suelta la tecla para parar."}
+    assert j.banda() == EstadoBanda("trabajando", "Jog articular, continuo", "Moviendo J4 en +",
+                                    "Suelta la tecla para parar.")
     j.articular, j.tecla = False, ("dz", -1)
     assert "▼ Z −  moviendo mientras mantengas PgDn" in _texto(j)
 
@@ -631,7 +632,7 @@ def test_jog_como_vista_del_area():
     j2 = sim.juntas[1]
     for teclas in (("m",), ("2",), ("up",), ("up",)):
         _tecla(j, *teclas)
-    assert sim.juntas[1] == j2 + 2 and j.banda()["animo"] == "normal"
+    assert sim.juntas[1] == j2 + 2 and j.banda().animo == "normal"
     _tecla(j, "escape")
     assert resultados == [2] and j.app is None
     j.al_cerrar()

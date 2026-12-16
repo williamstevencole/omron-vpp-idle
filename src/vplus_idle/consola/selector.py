@@ -8,13 +8,14 @@ Uso:
 
 También se puede elegir con el número de la opción (1, 2, ...), que elige de una vez.
 No ocupa la pantalla completa: se dibuja debajo del prompt y se borra al terminar.
-La pantalla completa de la consola (pantalla.py) usa dibujar(), subir(), bajar()
-y elegida() para mostrarlo dentro de su propio layout, sin correr esta aplicación.
+La pantalla completa de la consola (pantalla.py) usa dibujar() para mostrarlo dentro
+de su propio layout, sin correr esta aplicación, y las mismas teclas (teclas_selector).
 """
 
 from dataclasses import dataclass
 
 from prompt_toolkit.application import Application
+from prompt_toolkit.filters import to_filter
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.layout import HSplit, Layout, Window
 from prompt_toolkit.layout.controls import FormattedTextControl
@@ -73,35 +74,12 @@ class Selector:
         return partes
 
     def _teclas(self):
-        kb = KeyBindings()
+        kb = teclas_selector(lambda: self, lambda event, valor: event.app.exit(result=valor))
 
-        @kb.add("up")
-        @kb.add("k")
-        @kb.add("s-tab")
-        def _arriba(event):
-            self.subir()
-
-        @kb.add("down")
-        @kb.add("j")
-        @kb.add("tab")
-        def _abajo(event):
-            self.bajar()
-
-        @kb.add("enter")
-        def _elegir(event):
-            event.app.exit(result=self.elegida())
-
-        @kb.add("escape", eager=True)
         @kb.add("c-c")
         @kb.add("c-d")
         def _cancelar(event):
             event.app.exit(result=None)
-
-        for n in range(1, min(len(self.opciones), 9) + 1):
-            @kb.add(str(n))
-            def _numero(event, i=n - 1):
-                self.indice = i
-                event.app.exit(result=self.opciones[i].valor)
 
         return kb
 
@@ -118,3 +96,46 @@ class Selector:
             output=self._salida,
         )
         return app.run()
+
+
+def teclas_selector(actual, responder, filtro=True):
+    """Las teclas de un selector, para su propia aplicación y para la pantalla:
+    ↑ k Shift+Tab suben, ↓ j Tab bajan, Enter elige, Esc cancela y un número (1-9)
+    elige esa opción de una vez.
+
+    actual():                  el Selector que se ve.
+    responder(event, valor):   lo elegido (None si se canceló).
+    filtro:                    cuándo están activas (la pantalla: con un selector abierto).
+    """
+    kb = KeyBindings()
+    filtro = to_filter(filtro)
+
+    @kb.add("up", filter=filtro)
+    @kb.add("k", filter=filtro)
+    @kb.add("s-tab", filter=filtro)
+    def _arriba(event):
+        actual().subir()
+
+    @kb.add("down", filter=filtro)
+    @kb.add("j", filter=filtro)
+    @kb.add("tab", filter=filtro)
+    def _abajo(event):
+        actual().bajar()
+
+    @kb.add("enter", filter=filtro)
+    def _elegir(event):
+        responder(event, actual().elegida())
+
+    @kb.add("escape", filter=filtro, eager=True)
+    def _cancelar(event):
+        responder(event, None)
+
+    for n in range(1, 10):
+        @kb.add(str(n), filter=filtro)
+        def _numero(event, i=n - 1):
+            s = actual()
+            if i < len(s.opciones):
+                s.indice = i
+                responder(event, s.elegida())
+
+    return kb

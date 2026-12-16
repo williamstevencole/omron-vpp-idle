@@ -22,6 +22,7 @@ omron-vpp-idle/
 │       ├── __main__.py       Argumentos (--ace, --real)
 │       ├── lenguaje.py       Palabras clave y colores de V+
 │       ├── paleta.py         Todos los colores: pantalla, editor y Cubo (ningún otro archivo escribe un #rrggbb)
+│       ├── vistas.py         El contrato Vista (jog, editor en el área de la pantalla) y EstadoBanda (lo que dice la franja)
 │       ├── consola/          La interfaz
 │       │   ├── app.py        El bucle: leer → decidir → mostrar
 │       │   ├── comandos.py   Los comandos / (registro con decorador: args y grupo de /ayuda)
@@ -66,6 +67,7 @@ omron-vpp-idle/
 | Otro destino para los comandos (otro controlador, un socket...) | Una clase en `vplus_idle/backends/` que herede de `BackendBase`, declare sus `capacidades` y se arme en `fabrica.py`. |
 | Más V+ en el simulador | `backends/simulador/interprete.py` (`_despachar` para el monitor, `_instruccion` para programas). |
 | Un ánimo o pose nueva de Cubo | `vplus_idle/mascota/sprites.py` (y su `Tono` en `vplus_idle/paleta.py`). |
+| Otra vista en el área de la pantalla (como el jog o el editor) | Una clase que cumpla `vplus_idle/vistas.Vista` (su `banda()` devuelve un `EstadoBanda`); se abre con `idle.en_area(vista)`. |
 | Un color | `vplus_idle/paleta.py`, con nombre; los demás archivos lo importan de ahí. |
 | Otra interfaz (gráfica, web) | Un paquete nuevo en `src/` que use `omron_ace`. Leer la posición con un temporizador y mover en un hilo, como hace `BackendAce`. |
 | Una constante o código de V+ | `omron_ace/vplus.py`. |

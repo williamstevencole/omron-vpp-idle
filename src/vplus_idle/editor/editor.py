@@ -6,8 +6,9 @@ Uso con la pantalla de la consola (se abre en el área de la izquierda, bajo la 
 Uso solo (su propia aplicación a pantalla completa; así lo abre en_area sin pantalla):
     resultado = Editor("pick", lineas, guardar=funcion).correr()
 
-Como vista del área, el Editor da contenedor(), teclas(), foco(), estilo() y banda()
-(lo que dice la franja de arriba), y al salir llama a al_terminar(resultado).
+Como vista del área, el Editor cumple vistas.Vista: da contenedor(), teclas(), foco(),
+estilo() y banda() (lo que dice la franja de arriba), y al salir llama a
+al_terminar(resultado).
 
 guardar(lineas) -> las líneas con error (vacío si todo bien). Cada una puede ser un
 número de línea (desde 1) o un par (número, motivo) si se sabe por qué falló.
@@ -18,7 +19,7 @@ El aspecto (colores, margen, recuadros, barras) está en vista.py.
 """
 
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from prompt_toolkit.application import Application
 from prompt_toolkit.completion import Completer, WordCompleter
@@ -29,6 +30,7 @@ from prompt_toolkit.lexers import PygmentsLexer
 from prompt_toolkit.widgets import TextArea
 
 from ..lenguaje import TODAS, VPlusLexer
+from ..vistas import EstadoBanda
 from . import vista
 from .vista import ESTILO_EDITOR
 
@@ -114,11 +116,17 @@ class Editor:
     def estilo(self):
         return ESTILO_EDITOR
 
-    def banda(self):
+    def banda(self) -> EstadoBanda:
         """Lo que dice la franja de arriba mientras el editor está abierto."""
         if self._banda is not None:
-            return dict(self._banda)
-        return self._decir("normal", f"Editando {self.titulo}", self.destino, "Ctrl+S guarda, Ctrl+Q sale.")
+            return self._banda
+        return EstadoBanda("normal", f"Editando {self.titulo}", self.destino, "Ctrl+S guarda, Ctrl+Q sale.")
+
+    def al_abrir(self):
+        pass
+
+    def al_cerrar(self):
+        pass
 
     # -- estado --------------------------------------------------------------
     @property
@@ -133,10 +141,6 @@ class Editor:
 
     def _avisar(self, mensaje, estilo="barra"):
         self.mensaje, self.estilo_mensaje = mensaje, estilo
-
-    @staticmethod
-    def _decir(animo, titular, linea2="", linea3=""):
-        return {"animo": animo, "titular": titular, "linea2": linea2, "linea3": linea3}
 
     def _codigo(self, n):
         lineas = self.texto.text.split("\n")
@@ -170,7 +174,7 @@ class Editor:
             donde = f" (línea {n})" if isinstance(n, int) else ""
             motivo = getattr(valor, "msg", None) or str(valor)
             self._avisar(f"No se guardó{donde}: {motivo}", "barra.error")
-            self._banda = self._decir("error", "No se guardó", f"{motivo}{donde}",
+            self._banda = EstadoBanda("error", "No se guardó", f"{motivo}{donde}",
                                       "El texto sigue aquí: corrígelo y vuelve a guardar.")
             return False
         self._guardado = texto
@@ -182,16 +186,16 @@ class Editor:
             n = errores[0]
             detalle = self._detalle(n)
             self._avisar(f"Error de sintaxis en la línea {n}{': ' + detalle if detalle else ''}", "barra.aviso")
-            self._banda = self._decir("error", "Guardado con un error", self._linea_en_banda(n),
+            self._banda = EstadoBanda("error", "Guardado con un error", self._linea_en_banda(n),
                                       "Ctrl+E lleva a la línea.")
         elif errores:
             self._avisar(f"Errores de sintaxis en las líneas {', '.join(map(str, errores))}"
                          " (Ctrl+E va a cada una)", "barra.aviso")
-            self._banda = self._decir("error", f"Guardado con {len(errores)} errores",
+            self._banda = EstadoBanda("error", f"Guardado con {len(errores)} errores",
                                       f"Líneas {', '.join(map(str, errores))}", "Ctrl+E va a cada una.")
         else:
             self._avisar(f"Guardado en {self.destino}" if self.destino else "Guardado", "barra.ok")
-            self._banda = self._decir("listo", f"{self.titulo} guardado", self.destino,
+            self._banda = EstadoBanda("listo", f"{self.titulo} guardado", self.destino,
                                       "Ctrl+Q vuelve a la consola.")
         return True
 
@@ -214,7 +218,7 @@ class Editor:
         texto = self.texto.text
         self.guardando = True
         self._avisar("Guardando…", "barra")
-        self._banda = self._decir("pensando", f"Guardando {self.titulo}…", self.destino,
+        self._banda = EstadoBanda("pensando", f"Guardando {self.titulo}…", self.destino,
                                   "Espera a que termine.")
         app.invalidate()
 
@@ -251,7 +255,7 @@ class Editor:
         cual = f" ({self.errores.index(siguiente) + 1} de {len(self.errores)})" if len(self.errores) > 1 else ""
         self._avisar(f"Línea {siguiente}{cual}{': ' + detalle if detalle else ''}", "barra.aviso")
         if self._banda is not None:
-            self._banda = dict(self._banda, linea2=self._linea_en_banda(siguiente))
+            self._banda = replace(self._banda, linea2=self._linea_en_banda(siguiente))
 
     def salir(self):
         """Ctrl+Q (y Ctrl+C). Devuelve True si el editor se cerró."""
@@ -263,7 +267,7 @@ class Editor:
             self._confirmar_salida = True
             self._avisar("Hay cambios sin guardar: Ctrl+Q otra vez para salir sin guardar, Ctrl+S para guardar",
                          "barra.aviso")
-            self._banda = self._decir("pensando", "¿Salir sin guardar?", f"{self.titulo} tiene cambios sin guardar.",
+            self._banda = EstadoBanda("pensando", "¿Salir sin guardar?", f"{self.titulo} tiene cambios sin guardar.",
                                       "Ctrl+Q otra vez sale; Ctrl+S guarda.")
             return False
         resultado = ResultadoEditor(self.guardado_alguna_vez, self.texto.text.split("\n"))

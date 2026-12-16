@@ -17,11 +17,10 @@ La terminal no avisa cuando se suelta una tecla: se nota porque dejan de llegar 
 repeticiones automáticas del teclado. Por eso, en modo continuo, el robot sigue
 mientras lleguen repeticiones y para poco después de la última.
 
-Dónde se ve: Jog es una vista de la pantalla (idle.en_area): se dibuja en el área
-izquierda, bajo la franja de Cubo, con el panel del robot a la derecha. La pantalla
-pide contenedor(), teclas(), foco(), estilo() y banda(), le asigna al_terminar y
-llama al_abrir()/al_cerrar(). Sin pantalla (pruebas, tubería) idle.en_area llama
-correr(), que abre una aplicación propia con el mismo contenedor.
+Dónde se ve: Jog es una vista de la pantalla (cumple vistas.Vista, idle.en_area): se
+dibuja en el área izquierda, bajo la franja de Cubo, con el panel del robot a la
+derecha. Sin pantalla (pruebas, tubería) idle.en_area llama correr(), que abre una
+aplicación propia con el mismo contenedor.
 """
 
 import logging
@@ -39,6 +38,7 @@ from prompt_toolkit.styles import Style
 
 from ..backends import Capacidad
 from ..paleta import AVISO, BORDE, ERROR, FONDO, FONDO_ELEGIDA, LINEA, OK, REGLA, SECUNDARIO, TENUE, TEXTO
+from ..vistas import EstadoBanda
 from . import articulaciones
 
 _log = logging.getLogger("vplus_idle.jog")
@@ -183,7 +183,7 @@ class Jog:
     def estilo(self):
         return ESTILO_JOG
 
-    def banda(self):
+    def banda(self) -> EstadoBanda:
         """Lo que dice la franja de Cubo mientras el jog está abierto."""
         titular = (f"Jog {'articular' if self.articular else 'mundo'}, "
                    f"{'continuo' if self.continuo else 'pasos'}")
@@ -191,13 +191,12 @@ class Jog:
         if self.moviendo:
             if self.continuo and tecla:
                 eje, signo = tecla
-                return {"animo": "trabajando", "titular": titular,
-                        "linea2": f"Moviendo {nombre_eje(eje)} en {'+' if signo > 0 else '−'}",
-                        "linea3": "Suelta la tecla para parar."}
-            return {"animo": "trabajando", "titular": titular, "linea2": "Moviendo…",
-                    "linea3": "Espacio lo detiene."}
-        return {"animo": "error" if self.mensaje[0] == "error" else "normal", "titular": titular,
-                "linea2": self.mensaje[1], "linea3": "Esc vuelve a la consola."}
+                return EstadoBanda("trabajando", titular,
+                                   f"Moviendo {nombre_eje(eje)} en {'+' if signo > 0 else '−'}",
+                                   "Suelta la tecla para parar.")
+            return EstadoBanda("trabajando", titular, "Moviendo…", "Espacio lo detiene.")
+        return EstadoBanda("error" if self.mensaje[0] == "error" else "normal", titular,
+                           self.mensaje[1], "Esc vuelve a la consola.")
 
     def al_abrir(self):
         """Pone en marcha el hilo del jog continuo."""

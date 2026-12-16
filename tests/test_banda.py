@@ -7,6 +7,7 @@ import pytest
 from vplus_idle.backends import Simulador
 from vplus_idle.consola import banda
 from vplus_idle.mascota import Cubo
+from vplus_idle.vistas import EstadoBanda
 
 
 @pytest.fixture
@@ -143,8 +144,8 @@ def test_ojos_del_color_del_animo(idle):
 
 
 def test_barra_de_progreso_y_estado_de_una_vista(idle):
-    e = banda.de_vista({"animo": "trabajando", "titular": "Moviendo", "linea2": "MOVE p1", "linea3": "",
-                        "progreso": 0.5, "detalle": "Z 191.2 → 150.0"})
+    e = banda.de_vista(EstadoBanda("trabajando", "Moviendo", "MOVE p1", progreso=0.5, detalle="Z 191.2 → 150.0"))
     texto = _texto(banda.dibujar(idle, e, 120, "grande"))
     assert "━━━━" in texto and "Z 191.2 → 150.0" in texto
-    assert banda.de_vista({"animo": "raro", "titular": "x"}).animo == "normal"
+    assert banda.de_vista(EstadoBanda("raro", "x")).animo == "normal"
+    assert banda.de_vista(EstadoBanda("feliz", "x")).animo == "listo"

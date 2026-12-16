@@ -26,13 +26,14 @@ pantalla de Cubo) y compacta (una línea).
 
 import io
 import time
-from dataclasses import dataclass
+from dataclasses import replace
 
 from prompt_toolkit.formatted_text import HTML, to_formatted_text
 from prompt_toolkit.utils import get_cwidth
 from rich.console import Console
 
-from ..paleta import AVISO, FONDO, POSTE, SECUNDARIO, TENUE, TEXTO, TONOS
+from ..paleta import AVISO, FONDO, POSTE, SECUNDARIO, TENUE, TEXTO, TONO_DE_ANIMO, TONOS
+from ..vistas import EstadoBanda
 from .lateral import aviso_sin_datos, enlace_vencido
 
 GIRO = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
@@ -51,23 +52,12 @@ _ANCHO_TORRE = 4 + 1 + len("trabajando")
 _MARGEN = 2
 
 
-@dataclass(frozen=True)
-class Estado:
-    animo: str      # una clave de TONOS
-    titular: str
-    linea2: str     # qué se está haciendo
-    linea3: str     # una pista
-    progreso: float = None   # 0..1: barra ━━━ debajo (un movimiento con datos)
-    detalle: str = ""        # al lado de la barra, p. ej. "Z 191.2 → 150.0"
-    viejo: bool = False      # sin datos al día del controlador: linea2 atenuada, linea3 en ámbar
-
-
-def de_vista(datos):
-    """Estado a partir del dict que devuelve vista.banda() (jog, editor)."""
-    animo = datos.get("animo", "normal")
-    return Estado(animo if animo in TONOS else "normal", datos.get("titular", "") or "",
-                  datos.get("linea2", "") or "", datos.get("linea3", "") or "",
-                  datos.get("progreso"), datos.get("detalle", "") or "")
+def de_vista(e):
+    """El EstadoBanda de vista.banda() (jog, editor), con un ánimo que la franja sabe
+    pintar: "feliz" va con el tono de "listo" y uno desconocido, con el de "normal"."""
+    if e.animo in TONOS:
+        return e
+    return replace(e, animo=TONO_DE_ANIMO.get(e.animo, "normal"))
 
 
 def tamano(filas, ancho):
@@ -110,33 +100,33 @@ def estado(idle, ocupado=None, comando=None, segundos=0.0, esperando=None):
     giro = GIRO[int(segundos * 8) % len(GIRO)]
     if ocupado is not None:
         if esperando is not None:
-            return Estado("pensando", "Esperando tu respuesta", esperando.strip() or comando or "",
+            return EstadoBanda("pensando", "Esperando tu respuesta", esperando.strip() or comando or "",
                           "Enter responde.  Ctrl+C cancela.")
         if animo == "pensando":
             titular = ocupado.rstrip(". ") or "Pensando"
-            return Estado("pensando", titular, comando or "",
+            return EstadoBanda("pensando", titular, comando or "",
                           f"{segundos:.1f} s.  Esperando al controlador.")
         if not ocupado:
-            return Estado("pensando", "Preparando", "", "Un momento.")
+            return EstadoBanda("pensando", "Preparando", "", "Un momento.")
         titular = "Moviendo el robot" if _es_movimiento(ocupado) else "Ejecutando"
-        return Estado("trabajando", titular, f"{giro} {ocupado}", f"{segundos:.1f} s.  Ctrl+C lo detiene.")
+        return EstadoBanda("trabajando", titular, f"{giro} {ocupado}", f"{segundos:.1f} s.  Ctrl+C lo detiene.")
 
     if animo == "error":
         error = (getattr(idle, "ultimo_error", None) or "").strip().splitlines()
         titular = f"Falló {comando}" if comando else "Algo salió mal"
-        return Estado("error", titular, error[0] if error else "",
+        return EstadoBanda("error", titular, error[0] if error else "",
                       "Revisa el mensaje y vuelve a intentar.")
     if animo == "durmiendo":
-        return Estado("durmiendo", "Hasta luego", "", "")
+        return EstadoBanda("durmiendo", "Hasta luego", "", "")
     sin_datos = _sin_datos(idle)
     if animo in ("listo", "feliz"):
         titular = f"Hecho: {comando}" if comando else "Listo"
         if sin_datos:
-            return Estado("listo", titular, _pose(idle), sin_datos, viejo=True)
-        return Estado("listo", titular, _pose(idle), "Listo para el siguiente comando.")
+            return EstadoBanda("listo", titular, _pose(idle), sin_datos, viejo=True)
+        return EstadoBanda("listo", titular, _pose(idle), "Listo para el siguiente comando.")
     if sin_datos:
-        return Estado("normal", "Esperando un comando", "", sin_datos, viejo=True)
-    return Estado("normal", "Esperando un comando", "", "Escribe V+, o / para ver los comandos.")
+        return EstadoBanda("normal", "Esperando un comando", "", sin_datos, viejo=True)
+    return EstadoBanda("normal", "Esperando un comando", "", "Escribe V+, o / para ver los comandos.")
 
 
 def _sin_datos(idle):
