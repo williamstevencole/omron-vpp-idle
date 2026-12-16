@@ -323,6 +323,94 @@ def test_jog_continuo_en_el_simulador_avanza_con_el_tiempo():
     assert sim.pose[0] == pytest.approx(x + 20 * 2.5 * 0.1, abs=0.5)
 
 
+class _JogQueSueltaAlLeer(Jog):
+    """Simula soltar() en el hilo de las teclas justo después de que tick() lee la
+    tecla: la primera lectura la devuelve y la borra."""
+
+    soltar_al_leer = False
+
+    @property
+    def tecla(self):
+        valor = self._tecla
+        if self.soltar_al_leer and valor is not None:
+            self.soltar_al_leer = False
+            self._tecla = None
+        return valor
+
+    @tecla.setter
+    def tecla(self, valor):
+        self._tecla = valor
+
+
+def test_jog_continuo_soltar_entre_lecturas_no_rompe_tick():
+    b = JogFalso()
+    j = _JogQueSueltaAlLeer(b, en_hilo=False, output=DummyOutput())
+    j.pulsar("dx", 1, ahora=0.0)
+    j.soltar_al_leer = True
+    j.tick(ahora=0.01)                      # antes: TypeError al desempaquetar None
+    assert b.llamadas == [("mover", "dx", 1, 10)]
+    j.tick(ahora=0.02)                      # ya se soltó: se detiene
+    assert b.llamadas[-1] == ("detener",) and not j.moviendo
+
+
+def test_jog_tick_no_borra_una_tecla_apretada_mientras_se_detenia():
+    b = JogFalso()
+    j = panel(b)
+    j.pulsar("dx", 1, ahora=0.0)
+    j.tick(ahora=0.01)
+    detener = b.jog_detener
+
+    def detener_y_apretar_otra():
+        detener()
+        j.pulsar("dy", 1, ahora=1.0)        # llega otra tecla mientras se detiene
+
+    b.jog_detener = detener_y_apretar_otra
+    j.tick(ahora=0.9)                       # la primera expiró
+    assert j.tecla == ("dy", 1)
+
+
+def test_jog_bucle_sobrevive_a_un_error_inesperado():
+    b = JogFalso()
+    j = Jog(b)
+    j.al_terminar = lambda r: None
+    j.pulsar("dx", 1)
+    j._en_jog = j.moviendo = True           # el robot se estaba moviendo
+    tick = j.tick
+    fallos = []
+
+    def tick_que_falla(ahora=None):
+        if not fallos:
+            fallos.append(1)
+            raise RuntimeError("algo raro")
+        tick(ahora)
+
+    j.tick = tick_que_falla
+    j.al_abrir()
+    time.sleep(0.15)
+    assert j._hilo.is_alive()               # el hilo sigue
+    assert not j.moviendo and j.tecla is None and ("detener",) in b.llamadas
+    assert j.mensaje == ("error", "algo raro") and "algo raro" in j.aviso
+    assert j.banda()["linea2"] != "Moviendo…"
+    j.pulsar("dy", 1)                       # y el jog vuelve a responder
+    time.sleep(0.15)
+    assert ("mover", "dy", 1, 10) in b.llamadas
+    j.al_cerrar()
+
+
+def test_jog_al_cerrar_desde_otro_hilo():
+    import threading
+    b = JogFalso()
+    j = Jog(b)
+    j.al_terminar = lambda r: None
+    j.al_abrir()
+    j.pulsar("dx", 1)
+    time.sleep(0.1)
+    cierre = threading.Thread(target=j.al_cerrar)
+    cierre.start()
+    cierre.join(timeout=2)
+    assert not cierre.is_alive() and j._hilo is None and b.llamadas[-1] == ("terminar",)
+
+
 def test_jog_continuo_con_ace_usa_el_programa_idle_jog(backend_ace, robot_falso):
     r = robot_falso[0]
     backend_ace.jog_mover("j2", -1, 20)

@@ -24,6 +24,7 @@ llama al_abrir()/al_cerrar(). Sin pantalla (pruebas, tubería) idle.en_area llam
 correr(), que abre una aplicación propia con el mismo contenedor.
 """
 
+import logging
 import threading
 import time
 
@@ -35,6 +36,8 @@ from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.layout import Layout, Window
 from prompt_toolkit.layout.controls import UIContent, UIControl
 from prompt_toolkit.styles import Style
+
+_log = logging.getLogger("vplus_idle.jog")
 
 # Colores de la maqueta (docs de diseño): texto claro, apagado, tenue y ámbar para lo
 # que se está moviendo o se eligió.
@@ -153,6 +156,9 @@ class Jog:
         self._en_jog = False       # el controlador está en jog
         self._usado = False        # se usó el jog continuo (hay que terminarlo al salir)
         self._candado = threading.Lock()   # una sola llamada al backend a la vez
+        # tecla y limite los escriben las teclas (hilo de prompt_toolkit) y el hilo del
+        # jog: se leen y cambian juntos con este candado, que nunca espera al backend.
+        self._candado_tecla = threading.Lock()
         self._hilo = None          # el que llama a tick() cada INTERVALO
         self._hilo_paso = None
         self._vivo = threading.Event()
@@ -181,9 +187,10 @@ class Jog:
         """Lo que dice la franja de Cubo mientras el jog está abierto."""
         titular = (f"Jog {'articular' if self.articular else 'mundo'}, "
                    f"{'continuo' if self.continuo else 'pasos'}")
+        tecla = self.tecla          # una sola lectura: el hilo del jog puede borrarla
         if self.moviendo:
-            if self.continuo and self.tecla:
-                eje, signo = self.tecla
+            if self.continuo and tecla:
+                eje, signo = tecla
                 return {"animo": "trabajando", "titular": titular,
                         "linea2": f"Moviendo {nombre_eje(eje)} en {'+' if signo > 0 else '−'}",
                         "linea3": "Suelta la tecla para parar."}
@@ -200,13 +207,19 @@ class Jog:
             self._hilo.start()
 
     def al_cerrar(self):
-        """Para los hilos y, si el robot quedó en jog, lo devuelve a la consola."""
+        """Para los hilos y, si el robot quedó en jog, lo devuelve a la consola.
+
+        Se puede llamar desde cualquier hilo (la pantalla lo hace fuera del de
+        prompt_toolkit): solo espera a los hilos y habla con el backend; para redibujar
+        usa app.invalidate(), que es seguro entre hilos."""
         self._vivo.clear()
-        if self._hilo:
-            self._hilo.join()
-            self._hilo = None
-        if self._hilo_paso:
-            self._hilo_paso.join()
+        actual = threading.current_thread()
+        hilo, self._hilo = self._hilo, None
+        if hilo is not None and hilo is not actual:
+            hilo.join()
+        paso, self._hilo_paso = self._hilo_paso, None
+        if paso is not None and paso is not actual:
+            paso.join()
         self.terminar()
 
     def _terminar(self, resultado):
@@ -411,7 +424,8 @@ class Jog:
             return [[("class:jog-eje", "(posición desconocida)")]]
         teclas = {"X": "← →", "Y": "↑ ↓", "Z": "PgUp PgDn", "roll": ", ."}
         ejes = {"X": "dx", "Y": "dy", "Z": "dz", "roll": "droll"}
-        moviendo = self.tecla[0] if self.moviendo and self.tecla else None
+        tecla = self.tecla
+        moviendo = tecla[0] if self.moviendo and tecla else None
         sep = libre is None or libre >= 2 * len(pose) - 1
         p = []
         for k, (e, v) in enumerate(zip(("X", "Y", "Z", "yaw", "pitch", "roll"), pose)):
@@ -432,9 +446,10 @@ class Jog:
 
     def _estado(self, w):
         """La línea de estado (ámbar mientras se mueve), el aviso y la explicación."""
+        apretada = self.tecla
         if self.moviendo:
-            if self.continuo and self.tecla:
-                eje, signo = self.tecla
+            if self.continuo and apretada:
+                eje, signo = apretada
                 tecla = ("↑" if signo > 0 else "↓") if eje.startswith("j") else _flecha(eje, signo)
                 texto = (f"{'▲' if signo > 0 else '▼'} {nombre_eje(eje)} {'+' if signo > 0 else '−'}"
                          f"  moviendo mientras mantengas {tecla}")
@@ -553,22 +568,37 @@ class Jog:
         if not self.continuo:
             self.mover(eje, signo)
             return
-        if self.tecla == (eje, signo):
-            self.limite = ahora + ESPERA_REPETICION      # sigue apretada
-        else:
-            self.tecla = (eje, signo)                    # tecla nueva (o cambio de dirección)
-            self.limite = ahora + ESPERA_PRIMERA
+        with self._candado_tecla:
+            if self.tecla == (eje, signo):
+                self.limite = ahora + ESPERA_REPETICION      # sigue apretada
+            else:
+                self.tecla = (eje, signo)                    # tecla nueva (o cambio de dirección)
+                self.limite = ahora + ESPERA_PRIMERA
 
     def soltar(self):
-        self.tecla = None
-        self.limite = 0.0
+        with self._candado_tecla:
+            self.tecla = None
+            self.limite = 0.0
+
+    def _leer_tecla(self):
+        """(tecla, limite) leídos juntos: soltar() puede correr en otro hilo."""
+        with self._candado_tecla:
+            return self.tecla, self.limite
+
+    def _olvidar_tecla(self, tecla):
+        """Borra la tecla solo si sigue siendo `tecla` (no una apretada recién)."""
+        with self._candado_tecla:
+            if self.tecla == tecla:
+                self.tecla = None
+                self.limite = 0.0
 
     def tick(self, ahora=None):
         """Lo llama el hilo del jog cada INTERVALO: mueve o detiene según la tecla."""
         ahora = time.monotonic() if ahora is None else ahora
         with self._candado:
-            if self.tecla and ahora <= self.limite:
-                eje, signo = self.tecla
+            tecla, limite = self._leer_tecla()
+            if tecla and ahora <= limite:
+                eje, signo = tecla
                 try:
                     self.backend.jog_mover(eje, signo, self.valor_nivel)
                     self._en_jog = self._usado = self.moviendo = True
@@ -590,7 +620,7 @@ class Jog:
                         self.aviso = f"Jog continuo no disponible: {_motivo(e)}"
                         self.mensaje = ("", "Sigo en modo pasos. M reintenta el continuo.")
             elif self._en_jog:
-                self.tecla = None
+                self._olvidar_tecla(tecla)
                 self._detener()
                 self.movimientos += 1
                 self.mensaje = ("ok", "Detenido.")
@@ -607,8 +637,29 @@ class Jog:
 
     def _bucle(self):
         while self._vivo.is_set():
-            self.tick()
+            try:
+                self.tick()
+            except Exception as e:  # noqa: BLE001 - un fallo no debe matar el hilo
+                self._fallo_inesperado(e)
             time.sleep(INTERVALO)
+
+    def _fallo_inesperado(self, e):
+        """Un error que tick() no esperaba: para el robot, lo muestra y el jog sigue
+        respondiendo (si el hilo muriera, la franja quedaría en «Moviendo…»)."""
+        _log.exception("Error inesperado en el hilo del jog")
+        self.soltar()
+        try:
+            with self._candado:
+                self._detener()
+        except Exception:  # noqa: BLE001
+            _log.exception("No se pudo detener el jog")
+        self.moviendo = False
+        self.mensaje = ("error", _primera_linea(e))
+        self.aviso = f"El jog continuo se detuvo: {_motivo(e)}"
+        try:
+            self._refrescar()
+        except Exception:  # noqa: BLE001
+            pass
 
     # -- modo pasos -----------------------------------------------------------
     def mover(self, eje, signo):
