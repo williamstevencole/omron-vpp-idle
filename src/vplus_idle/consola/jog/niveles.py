@@ -12,7 +12,19 @@ GIRO_POR_PASO = {1: 1, 10: 5, 50: 15}
 
 
 class Niveles:
-    """Parte de Jog (jog.py), que tiene los atributos que se usan aquí."""
+    """Parte de Jog (area.py), que tiene los atributos que se usan aquí."""
+
+    # Lo que pone Jog.__init__ y se usa aquí
+    backend: object
+    real: bool
+    articular: bool
+    n_juntas: int
+    junta: int
+    i_nivel: int
+    continuo: bool
+    continuo_posible: bool
+    aviso: str
+    mensaje: tuple
 
     @property
     def niveles(self):

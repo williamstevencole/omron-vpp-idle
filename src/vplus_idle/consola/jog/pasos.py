@@ -9,7 +9,17 @@ from .teclas import NOMBRE_EJE
 
 
 class Pasos:
-    """Parte de Jog (jog.py)."""
+    """Parte de Jog (area.py)."""
+
+    # Lo que pone Jog.__init__ y se usa aquí
+    backend: object
+    en_hilo: bool
+    mensaje: tuple
+    moviendo: bool
+    movimientos: int
+    _en_jog: bool
+    _candado: threading.Lock
+    _hilo_paso: threading.Thread | None
 
     def mover(self, eje, signo):
         if self.moviendo and not self._en_jog:   # un paso en curso (el continuo se cierra abajo)

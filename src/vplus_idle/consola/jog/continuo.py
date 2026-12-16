@@ -8,6 +8,7 @@ backend a la vez.
 """
 
 import logging
+import threading
 import time
 
 from .errores import motivo, primera_linea
@@ -22,7 +23,24 @@ INTERVALO = 0.05          # s entre llamadas al controlador (mantiene vivo el jo
 
 
 class Continuo:
-    """Parte de Jog (jog.py), que crea los candados, los hilos y el estado de la tecla."""
+    """Parte de Jog (area.py), que crea los candados, los hilos y el estado de la tecla."""
+
+    # Lo que pone Jog.__init__ y se usa aquí
+    backend: object
+    continuo: bool
+    continuo_posible: bool
+    i_nivel: int
+    aviso: str
+    mensaje: tuple
+    moviendo: bool
+    movimientos: int
+    tecla: tuple | None
+    limite: float
+    _en_jog: bool
+    _usado: bool
+    _candado: threading.Lock
+    _candado_tecla: threading.Lock
+    _vivo: threading.Event
 
     def pulsar(self, eje, signo, ahora=None):
         ahora = time.monotonic() if ahora is None else ahora
