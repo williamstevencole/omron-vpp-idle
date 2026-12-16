@@ -25,6 +25,7 @@ from rich.table import Table
 from rich.text import Text
 
 from .. import __version__, registro
+from ..paleta import ACENTO, ERROR, NUMERO, OK, TENUE
 from ..backends import fabrica
 from ..mascota import Cubo
 from . import ejecucion
@@ -36,17 +37,11 @@ HISTORIAL = Path.home() / ".vplus_idle_history"
 log = logging.getLogger(__name__)
 PINZA = {"OPEN": "abierta", "OPENI": "abierta", "CLOSE": "cerrada", "CLOSEI": "cerrada"}
 
-# Colores del chat de la pantalla (los de la maqueta)
-GRIS = "#6c6f69"
-AZUL_VPLUS = "#8fb8e8"
-VERDE = "#6cc070"
-ROJO = "#ef6a5e"
-AMBAR = "#e8c27a"
 _NUMERO = re.compile(r"(?<![\w.])[-+]?\d+(?:\.\d+)?(?![\w])")
 _ENVIADO_COMO = re.compile(r"^\(enviado como (DO) .*\)$")
 
 
-def con_numeros(texto, estilo="", color_numeros=AMBAR):
+def con_numeros(texto, estilo="", color_numeros=NUMERO):
     """Text de rich con los números en ámbar."""
     t = Text(texto, style=estilo)
     t.highlight_regex(_NUMERO, color_numeros)
@@ -56,12 +51,12 @@ def con_numeros(texto, estilo="", color_numeros=AMBAR):
 def eco_de_linea(linea):
     """La línea escrita como en el chat: "❯ /comando" en negrita, o la instrucción V+
     en azul y sus argumentos con los números en ámbar."""
-    t = Text("❯ ", style=GRIS)
+    t = Text("❯ ", style=TENUE)
     if linea.startswith("/") or linea.startswith("."):
         t.append(linea, style="bold")
         return t
     palabra, _, resto = linea.partition(" ")
-    t.append(palabra.split("(")[0], style=f"bold {AZUL_VPLUS}")
+    t.append(palabra.split("(")[0], style=f"bold {ACENTO}")
     t.append_text(con_numeros(palabra[len(palabra.split("(")[0]):] + (" " + resto if resto else "")))
     return t
 
@@ -220,11 +215,11 @@ class IDLE:
     def _resultado_chat(resultado):
         """El resultado para el chat de la pantalla: un movimiento en verde, los números
         en ámbar y "(enviado como DO ...)" atenuado al final de la línea de antes."""
-        color = VERDE if resultado.tipo == "movimiento" else ""
+        color = OK if resultado.tipo == "movimiento" else ""
         salida = Text()
         for linea in resultado.texto.splitlines():
             if _ENVIADO_COMO.match(linea.strip()):
-                salida.append("   · con DO", style=GRIS)
+                salida.append("   · con DO", style=TENUE)
                 continue
             if salida:
                 salida.append("\n")
@@ -243,7 +238,7 @@ class IDLE:
         self.ultimo_error = msg
         if self.pantalla:   # Cubo ya está en la franja, en error: aquí solo el mensaje
             self.cubo.poner("error")
-            self.consola.print(Text(msg, style=ROJO))
+            self.consola.print(Text(msg, style=ERROR))
             return
         self.consola.print(self.con_cubo(msg, "error", "bold red"))
 
@@ -274,7 +269,7 @@ class IDLE:
             respuesta = self.pantalla.preguntar(texto)
             if respuesta is None:
                 raise EOFError
-            self.consola.print(Text.assemble((texto, GRIS), respuesta))
+            self.consola.print(Text.assemble((texto, TENUE), respuesta))
             return respuesta
         return input(texto)
 

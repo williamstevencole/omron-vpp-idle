@@ -25,28 +25,27 @@ o hace más de ~2 s que no hay una buena), los valores se atenúan y aparece
 no la de ahora.
 """
 
+from ..paleta import (AVISO, ERROR, FONDO, FONDO_LATERAL, FONDO_REAL, LINEA, POSTE, REGLA, SECUNDARIO,
+                      TENUE, TEXTO, TEXTO_REAL, color_conexion)
+
 ANCHO_LATERAL = 34          # el mínimo; la pantalla le da ~30 % del ancho
-FONDO_LATERAL = "#17191c"
 
 _FONDO = f"bg:{FONDO_LATERAL}"
-_TEXTO = f"{_FONDO} #e3e1d6"
+_TEXTO = f"{_FONDO} {TEXTO}"
 _NEGRITA = f"{_TEXTO} bold"
-_SECUNDARIO = f"{_FONDO} #9a9c94"
-_TENUE = f"{_FONDO} #6c6f69"
-_REGLA = f"{_FONDO} #4a4e55"
-_VACIO = f"{_FONDO} #3a3d42"
-_PLACA = "bg:#1c1f23"
-_BORDE_PLACA = f"{_PLACA} #2e3237"
-_AVISO = f"{_FONDO} bold #f2b300"
-_FUERA = f"{_FONDO} bold #ef6a5e"
-_FRANJA_REAL = "bg:#8f1f19 #ffffff"
+_SECUNDARIO = f"{_FONDO} {SECUNDARIO}"
+_TENUE = f"{_FONDO} {TENUE}"
+_REGLA = f"{_FONDO} {REGLA}"
+_VACIO = f"{_FONDO} {POSTE}"
+_PLACA = f"bg:{FONDO}"
+_BORDE_PLACA = f"{_PLACA} {LINEA}"
+_AVISO = f"{_FONDO} bold {AVISO}"
+_FUERA = f"{_FONDO} bold {ERROR}"
+_FRANJA_REAL = f"bg:{FONDO_REAL} {TEXTO_REAL}"
 
-# Color del ● y nombre de cada conexión (FichaRobot.conexion)
-CONEXIONES = {
-    "Simulador": ("#5f9ee0", "Simulador"),
-    "Emulador de ACE": ("#b48ae6", "Emulador de ACE"),
-    "ROBOT REAL": ("#ef6a5e", "Robot real"),
-}
+# Cómo se nombra cada conexión (FichaRobot.conexion) al lado del ●; su color es
+# paleta.color_conexion
+NOMBRE_CONEXION = {"ROBOT REAL": "Robot real"}
 
 _MARGEN = 2                  # columnas a la izquierda (y 1 a la derecha)
 _SANGRIA_REGLA = 3           # la regla va debajo del valor, corrida 3 columnas
@@ -131,8 +130,8 @@ def _placa(l, f):
         controlador = f"{controlador}, eV+ {version}" if controlador else f"eV+ {version}"
 
     l.linea((_BORDE_PLACA, "╭" + "─" * interior + "╮"))
-    for estilo, contenido in ((f"{_PLACA} #e3e1d6 bold", modelo), (f"{_PLACA} #9a9c94", tipo),
-                              (f"{_PLACA} #6c6f69", controlador)):
+    for estilo, contenido in ((f"{_PLACA} {TEXTO} bold", modelo), (f"{_PLACA} {SECUNDARIO}", tipo),
+                              (f"{_PLACA} {TENUE}", controlador)):
         if contenido:
             l.linea((_BORDE_PLACA, "│ "), (estilo, _cortar(contenido, texto).ljust(texto)), (_BORDE_PLACA, " │"))
     l.linea((_BORDE_PLACA, "╰" + "─" * interior + "╯"))
@@ -168,7 +167,7 @@ def _sin_datos(l, enlace):
 
 
 def _conexion(l, f, b):
-    color, nombre = CONEXIONES.get(f.conexion, ("#9a9c94", f.conexion))
+    color, nombre = color_conexion(f.conexion), NOMBRE_CONEXION.get(f.conexion, f.conexion)
     util = l.ancho - _MARGEN - 1
     l.linea((f"{_FONDO} {color}", "●"), (_TEXTO, " "), (_NEGRITA, _cortar(nombre, util - 2)))
     direccion = "local, sin ACE" if f.direccion == "local" else f.direccion

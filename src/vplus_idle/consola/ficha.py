@@ -9,6 +9,8 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from ..paleta import color_conexion
+
 ETIQUETAS_POSE = ["X", "Y", "Z", "yaw", "pitch", "roll"]
 
 
@@ -25,8 +27,7 @@ def _datos(f):
     t.add_row("Controlador", Text(f.controlador))
     if f.version:
         t.add_row("Software", Text(f.version))
-    estilo = "bold red" if f.conexion == "ROBOT REAL" else "bold green"
-    conexion = Text(f.conexion, style=estilo)
+    conexion = Text(f.conexion, style=f"bold {color_conexion(f.conexion)}")   # el color del ● del panel
     if f.direccion:
         conexion.append(f"  {f.direccion}", style="dim")
     t.add_row("Conexión", conexion)

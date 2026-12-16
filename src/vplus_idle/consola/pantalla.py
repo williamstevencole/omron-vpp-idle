@@ -65,6 +65,7 @@ from prompt_toolkit.styles import DynamicStyle, merge_styles
 from rich.console import Console, ConsoleDimensions
 
 from ..lenguaje import VPlusLexer
+from ..paleta import TENUE, TONOS
 from . import banda
 from .estilos import ESTILO_PANTALLA, ESTILO_PROMPT
 from .lateral import panel_lateral
@@ -77,7 +78,6 @@ LATERAL_PARTE = 0.30       # parte del ancho para el panel
 MARGEN_IZQ, MARGEN_DER = 2, 1   # aire a los lados de la salida y del prompt
 MENU_ALTO = 8              # filas del menú de completado
 SANGRIA = "  ⎿ "           # delante de lo que imprime un comando
-GRIS_CHAT = "#6c6f69"
 ATAJOS = "Tab completa   ↑ historial   PgUp PgDn desplaza   Ctrl+C detiene   Ctrl+D sale"
 PISTA_PROMPT = "Escribe V+, o / para ver los comandos"
 _PRIMER_PLANO = object()   # resultado de app.run(): hay que correr algo afuera
@@ -178,7 +178,7 @@ class _Bloque:
                 filas.pop()
             lineas = [to_formatted_text(ANSI(f)) for f in filas]
             if self.sangria:
-                lineas = [[(GRIS_CHAT, SANGRIA if i == 0 else " " * len(SANGRIA))] + list(l)
+                lineas = [[(TENUE, SANGRIA if i == 0 else " " * len(SANGRIA))] + list(l)
                           for i, l in enumerate(lineas)]
             self.ancho, self.lineas = ancho, lineas
         return self.lineas
@@ -404,11 +404,11 @@ class Pantalla:
         segundos = time.time() - self.desde
         giro = banda.GIRO[int(segundos * 8) % len(banda.GIRO)]
         if self.idle.cubo.animo == "pensando":
-            que, color = self.ocupado.rstrip(". "), banda.TONOS["pensando"].color
+            que, color = self.ocupado.rstrip(". "), TONOS["pensando"].color
         else:
             que = "moviendo" if banda._es_movimiento(self.ocupado) else "ejecutando"
-            color = banda.TONOS["trabajando"].color
-        return [(GRIS_CHAT, SANGRIA), (color, f"{giro} {que}  {segundos:.1f} s")]
+            color = TONOS["trabajando"].color
+        return [(TENUE, SANGRIA), (color, f"{giro} {que}  {segundos:.1f} s")]
 
     def desplazar(self, n):
         with self._candado:

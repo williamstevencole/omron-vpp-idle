@@ -1,9 +1,9 @@
 """Cómo se ve el editor: colores, margen con números, pestaña, recuadro, barra de estado y atajos.
 
 Solo dibuja: lee el estado del Editor (titulo, destino, errores, mensaje...) y no lo cambia.
-Los colores de la sintaxis se definen aquí, no en consola/estilos.py, para que el
-editor tenga su propio aspecto sin tocar el del prompt. Las clases del editor empiezan
-con "ed-" para no pisar las de la pantalla cuando el editor se abre dentro de ella.
+Los colores salen de vplus_idle/paleta.py (la sintaxis es la misma del prompt). Las
+clases del editor empiezan con "ed-" para no pisar las de la pantalla cuando el editor
+se abre dentro de ella.
 
     ╭────────╮
     │ pick ● │  ACE · módulo pick
@@ -24,12 +24,8 @@ from prompt_toolkit.layout.processors import Processor, Transformation
 from prompt_toolkit.styles import Style
 from prompt_toolkit.utils import get_cwidth
 
-FONDO = "#1c1f23"          # la pantalla
-FONDO_CODIGO = "#22262a"   # el área de código y la pestaña
-BORDE = "#3a3f46"
-TEXTO = "#e3e1d6"
-ATENUADO = "#6c6f69"
-AMBAR, ROJO, VERDE = "#f2b300", "#ef6a5e", "#6cc070"
+from ..paleta import (AVISO, BORDE, ERROR, FONDO, FONDO_ENTRADA, FONDO_LINEA_ERROR, OK, REGLA, SECUNDARIO,
+                      SINTAXIS, TENUE, TEXTO, TONOS)
 
 MARGEN_IZQ, MARGEN_DER, MARGEN_ARRIBA = 2, 2, 1   # aire alrededor, como el chat
 
@@ -43,49 +39,38 @@ ATAJOS = [
 ]
 
 # El fondo de la barra de estado se tiñe según el mensaje (como la franja de Cubo)
-_BANDAS = {"barra": "#202327", "barra.aviso": "#2c2618", "barra.error": "#2a1f20", "barra.ok": "#1d2620"}
+_BANDAS = {"barra": TONOS["normal"].banda, "barra.aviso": TONOS["trabajando"].banda,
+           "barra.error": TONOS["error"].banda, "barra.ok": TONOS["listo"].banda}
 
 ESTILO_EDITOR = Style.from_dict({
     "ed": f"bg:{FONDO} {TEXTO}",
-    "ed-codigo": f"bg:{FONDO_CODIGO} {TEXTO}",
+    "ed-codigo": f"bg:{FONDO_ENTRADA} {TEXTO}",
     "ed-borde": f"bg:{FONDO} {BORDE}",
-    "ed-pestana": f"bg:{FONDO_CODIGO} {TEXTO} bold",
-    "ed-pestana.cambios": AMBAR,
-    "ed-destino": f"bg:{FONDO} {ATENUADO}",
-    "ed-numero": f"bg:{FONDO_CODIGO} #4a4e55",
-    "ed-margen": f"bg:{FONDO_CODIGO}",
+    "ed-pestana": f"bg:{FONDO_ENTRADA} {TEXTO} bold",
+    "ed-pestana.cambios": AVISO,
+    "ed-destino": f"bg:{FONDO} {TENUE}",
+    "ed-numero": f"bg:{FONDO_ENTRADA} {REGLA}",
+    "ed-margen": f"bg:{FONDO_ENTRADA}",
     # La línea con error: fondo rojo oscuro, número en rojo y un ● en el margen
-    "ed-linea-error": "bg:#3a1f1f",
-    "ed-numero-error": f"bg:#3a1f1f {ROJO}",
-    "ed-marca": f"bg:#3a1f1f {ROJO}",
-    "scrollbar.background": f"bg:{FONDO_CODIGO}",
+    "ed-linea-error": f"bg:{FONDO_LINEA_ERROR}",
+    "ed-numero-error": f"bg:{FONDO_LINEA_ERROR} {ERROR}",
+    "ed-marca": f"bg:{FONDO_LINEA_ERROR} {ERROR}",
+    "scrollbar.background": f"bg:{FONDO_ENTRADA}",
     "scrollbar.button": f"bg:{BORDE}",
-    # Sintaxis de V+
-    "pygments": TEXTO,
-    "pygments.keyword": "#8fb8e8 bold",
-    "pygments.keyword.reserved": "#8fb8e8 bold",
-    "pygments.keyword.declaration": "#c3b4e8 bold",   # .PROGRAM / .END
-    "pygments.name.builtin": "#8fb8e8",
-    "pygments.name.constant": TEXTO,
-    "pygments.name.variable": TEXTO,
-    "pygments.name.decorator": TEXTO,
-    "pygments.number": "#e8c27a",
-    "pygments.string": "#a9c99a",
-    "pygments.comment": f"{ATENUADO} italic",
-    "pygments.operator": TEXTO,
-    "pygments.punctuation": TEXTO,
+    # Sintaxis de V+ (la misma del prompt)
+    **SINTAXIS,
     # Barra de estado
     **{f"ed-banda-{clase}": f"bg:{banda} {TEXTO}" for clase, banda in _BANDAS.items()},
-    "ed-barra": "#9a9c94",
+    "ed-barra": SECUNDARIO,
     "ed-barra.posicion": TEXTO,
-    "ed-barra.sin-guardar": AMBAR,
-    "ed-barra.guardado": VERDE,
-    "ed-barra.sin-cambios": ATENUADO,
-    "ed-barra.aviso": f"{AMBAR} bold",
-    "ed-barra.error": f"{ROJO} bold",
-    "ed-barra.ok": f"{VERDE} bold",
+    "ed-barra.sin-guardar": AVISO,
+    "ed-barra.guardado": OK,
+    "ed-barra.sin-cambios": TENUE,
+    "ed-barra.aviso": f"{AVISO} bold",
+    "ed-barra.error": f"{ERROR} bold",
+    "ed-barra.ok": f"{OK} bold",
     # Pie con atajos: sin fondo de barra
-    "ed-atajos": f"bg:{FONDO} {ATENUADO}",
+    "ed-atajos": f"bg:{FONDO} {TENUE}",
     "ed-atajos.tecla": f"{TEXTO} bold",
 })
 

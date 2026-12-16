@@ -32,33 +32,11 @@ from prompt_toolkit.formatted_text import HTML, to_formatted_text
 from prompt_toolkit.utils import get_cwidth
 from rich.console import Console
 
+from ..paleta import AVISO, FONDO, POSTE, SECUNDARIO, TENUE, TEXTO, TONOS
 from .lateral import aviso_sin_datos, enlace_vencido
 
 GIRO = "⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"
 
-FONDO_SALIDA = "#1c1f23"
-TEXTO = "#e3e1d6"
-GRIS = "#9a9c94"
-TENUE = "#6c6f69"
-POSTE = "#3a3d42"
-AVISO = "#f2b300"        # datos viejos: el ámbar de la luz "trabajando"
-
-
-@dataclass(frozen=True)
-class Tono:
-    color: str      # titular y luz encendida
-    banda: str      # fondo de la franja
-    apagado: str    # luz apagada y línea inferior
-
-
-TONOS = {
-    "error":      Tono("#ef6a5e", "#2a1f20", "#43282a"),
-    "trabajando": Tono("#f2b300", "#26241c", "#433a1c"),
-    "listo":      Tono("#6cc070", "#1d2620", "#243828"),
-    "pensando":   Tono("#8fb8e8", "#1d222a", "#263142"),
-    "normal":     Tono("#e3e1d6", "#202327", "#2c3036"),
-    "durmiendo":  Tono("#7f93b8", "#1b1e23", "#2c3036"),
-}
 LUCES = ("error", "trabajando", "listo", "pensando")   # de arriba hacia abajo
 
 # Alto total de la franja (con la línea inferior) en cada tamaño
@@ -246,7 +224,7 @@ def _barra(e, ancho):
     largo = max(4, min(24, ancho - get_cwidth(detalle)))
     lleno = round(max(0.0, min(1.0, e.progreso)) * largo)
     return [(TONOS[e.animo].color, "━" * lleno), (POSTE, "━" * (largo - lleno)),
-            (GRIS, _cortar(detalle, ancho - largo))]
+            (SECUNDARIO, _cortar(detalle, ancho - largo))]
 
 
 def _textos(e, ancho, alto):
@@ -256,7 +234,7 @@ def _textos(e, ancho, alto):
         [(f"bold {tono.color}", _cortar(e.titular, ancho))],
         [("", " " * ancho)],
         [(TENUE if e.viejo else TEXTO, _cortar(e.linea2, ancho))],
-        [(AVISO if e.viejo else GRIS, _cortar(e.linea3, ancho))],
+        [(AVISO if e.viejo else SECUNDARIO, _cortar(e.linea3, ancho))],
     ]
     if e.progreso is not None:
         bloque.append(_barra(e, ancho))
@@ -311,7 +289,8 @@ def _compacta(idle, e, ancho):
     resto = max(0, libre - get_cwidth(titular))
     detalle = e.linea3 if e.viejo else (e.linea2.strip() or e.linea3)
     detalle = ("   " + _cortar(detalle, resto - 3)) if resto > 6 and detalle else " " * resto
-    return ([("", " ")] + cara + [("", "  "), (f"bold {tono.color}", titular), (AVISO if e.viejo else GRIS, detalle)]
+    return ([("", " ")] + cara
+            + [("", "  "), (f"bold {tono.color}", titular), (AVISO if e.viejo else SECUNDARIO, detalle)]
             + luces + [("", " ")])
 
 
@@ -321,4 +300,4 @@ def fondo(e):
 
 def estilo_linea(e):
     """La línea inferior de la franja."""
-    return f"bg:{FONDO_SALIDA} {TONOS[e.animo].apagado}"
+    return f"bg:{FONDO} {TONOS[e.animo].apagado}"

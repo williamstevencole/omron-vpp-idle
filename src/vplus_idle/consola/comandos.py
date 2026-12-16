@@ -28,6 +28,7 @@ from omron_ace.programas import nombre_del_programa, plantilla, revisar
 
 from ..backends import Capacidad, fabrica
 from ..editor import Editor
+from ..paleta import ACENTO, SECUNDARIO, TENUE, TEXTO
 from .ficha import panel_ficha
 from .selector import Opcion
 
@@ -118,7 +119,7 @@ def _ayuda(idle, args):
 
 
 # Colores de /ayuda (los del panel lateral): comando claro, argumentos grises, descripción atenuada
-_CMD, _ARGS, _DESC, _VPLUS = "#e0e0e0", "#6c7086", "#9a9ca8", "bold #8fb8e8"
+_CMD, _ARGS, _DESC, _VPLUS = TEXTO, TENUE, SECUNDARIO, f"bold {ACENTO}"
 _SANGRIA, _ENTRE_COLUMNAS = 2, 4
 
 

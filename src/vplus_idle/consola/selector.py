@@ -20,14 +20,16 @@ from prompt_toolkit.layout import HSplit, Layout, Window
 from prompt_toolkit.layout.controls import FormattedTextControl
 from prompt_toolkit.styles import Style
 
+from ..paleta import ACENTO, TENUE
+
 ESTILO_SELECTOR = Style.from_dict({
     "pregunta": "bold",
-    "cursor": "#5fd7ff bold",
-    "elegida": "#5fd7ff bold",
-    "numero": "#6c7086",
+    "cursor": f"{ACENTO} bold",
+    "elegida": f"{ACENTO} bold",
+    "numero": TENUE,
     "opcion": "",
-    "descripcion": "#6c7086",
-    "ayuda": "#6c7086 italic",
+    "descripcion": TENUE,
+    "ayuda": f"{TENUE} italic",
 })
 
 

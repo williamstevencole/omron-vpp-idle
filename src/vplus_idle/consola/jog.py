@@ -38,48 +38,44 @@ from prompt_toolkit.layout.controls import UIContent, UIControl
 from prompt_toolkit.styles import Style
 
 from ..backends import Capacidad
+from ..paleta import AVISO, BORDE, ERROR, FONDO, FONDO_ELEGIDA, LINEA, OK, REGLA, SECUNDARIO, TENUE, TEXTO
 
 _log = logging.getLogger("vplus_idle.jog")
-
-# Colores de la maqueta (docs de diseño): texto claro, apagado, tenue y ámbar para lo
-# que se está moviendo o se eligió.
-_TEXTO, _APAGADO, _TENUE, _REGLA = "#e3e1d6", "#9a9c94", "#6c6f69", "#4a4e55"
-_AMBAR, _FONDO_ELEGIDA, _OSCURO, _BORDE = "#f2b300", "#262a2f", "#1c1f23", "#3a3f46"
 
 # Las clases llevan el prefijo jog- para no pisar las de la pantalla, que suma este
 # estilo al suyo mientras el jog está abierto.
 ESTILO_JOG = Style.from_dict({
-    "jog-area": f"bg:{_OSCURO} {_TEXTO}",       # el fondo de toda el área
-    "jog-texto": _TEXTO,
-    "jog-eje": _APAGADO,                       # descripción de la articulación
-    "jog-valor": f"bold {_TEXTO}",
-    "jog-nombre": f"bold {_TEXTO}",
-    "jog-tecla": f"bold {_TEXTO}",             # pie: la tecla
-    "jog-ayuda": _APAGADO,                     # la explicación bajo el estado
-    "jog-ayuda-pie": _TENUE,                   # pie: qué hace la tecla
-    "jog-selector": _TENUE,                    # la tecla de cada selector (Tab, M, +/-)
-    "jog-opcion": _APAGADO,
-    "jog-chip": f"bg:{_FONDO_ELEGIDA} {_APAGADO}",
-    "jog-opcion-elegida": f"bg:{_TEXTO} {_OSCURO} bold",
-    "jog-nivel-elegido": f"bg:{_AMBAR} {_OSCURO} bold",
-    "jog-caja": _BORDE,                        # el borde de la cajita del número
-    "jog-caja-elegida": _AMBAR,
-    "jog-numero": f"{_APAGADO} bold",
-    "jog-numero-elegido": f"{_AMBAR} bold",
-    "jog-caja-llena": f"bg:{_BORDE} {_APAGADO} bold",       # cajita en una línea (poco alto)
-    "jog-caja-llena-elegida": f"bg:{_AMBAR} {_OSCURO} bold",
-    "jog-fila": f"bg:{_FONDO_ELEGIDA}",                     # fondo de la fila elegida
-    "jog-acento": f"{_AMBAR} bold",                         # la barra a la izquierda de la elegida
-    "jog-valor-elegido": f"{_AMBAR} bold",
-    "jog-regla": _REGLA,
-    "jog-limite": _TENUE,
-    "jog-aguja": f"{_TEXTO} bold",
-    "jog-aguja-elegida": f"{_AMBAR} bold",
-    "jog-estado": f"{_AMBAR} bold",                         # ▲ ↑  ▼ ↓
-    "jog-separador": "#2c3036",
-    "jog-ok": "#87ff87",
-    "jog-error": "#ff5f5f bold",
-    "jog-moviendo": f"{_AMBAR} bold",
+    "jog-area": f"bg:{FONDO} {TEXTO}",       # el fondo de toda el área
+    "jog-texto": TEXTO,
+    "jog-eje": SECUNDARIO,                       # descripción de la articulación
+    "jog-valor": f"bold {TEXTO}",
+    "jog-nombre": f"bold {TEXTO}",
+    "jog-tecla": f"bold {TEXTO}",             # pie: la tecla
+    "jog-ayuda": SECUNDARIO,                     # la explicación bajo el estado
+    "jog-ayuda-pie": TENUE,                   # pie: qué hace la tecla
+    "jog-selector": TENUE,                    # la tecla de cada selector (Tab, M, +/-)
+    "jog-opcion": SECUNDARIO,
+    "jog-chip": f"bg:{FONDO_ELEGIDA} {SECUNDARIO}",
+    "jog-opcion-elegida": f"bg:{TEXTO} {FONDO} bold",
+    "jog-nivel-elegido": f"bg:{AVISO} {FONDO} bold",
+    "jog-caja": BORDE,                        # el borde de la cajita del número
+    "jog-caja-elegida": AVISO,
+    "jog-numero": f"{SECUNDARIO} bold",
+    "jog-numero-elegido": f"{AVISO} bold",
+    "jog-caja-llena": f"bg:{BORDE} {SECUNDARIO} bold",       # cajita en una línea (poco alto)
+    "jog-caja-llena-elegida": f"bg:{AVISO} {FONDO} bold",
+    "jog-fila": f"bg:{FONDO_ELEGIDA}",                     # fondo de la fila elegida
+    "jog-acento": f"{AVISO} bold",                         # la barra a la izquierda de la elegida
+    "jog-valor-elegido": f"{AVISO} bold",
+    "jog-regla": REGLA,
+    "jog-limite": TENUE,
+    "jog-aguja": f"{TEXTO} bold",
+    "jog-aguja-elegida": f"{AVISO} bold",
+    "jog-estado": f"{AVISO} bold",                         # ▲ ↑  ▼ ↓
+    "jog-separador": LINEA,
+    "jog-ok": OK,
+    "jog-error": f"{ERROR} bold",
+    "jog-moviendo": f"{AVISO} bold",
 })
 
 # Modo continuo: cuánto se espera una repetición de la tecla antes de dar por hecho
