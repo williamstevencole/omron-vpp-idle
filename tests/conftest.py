@@ -9,6 +9,29 @@ import omron_ace
 from omron_ace.errores import VPlusError
 
 
+@pytest.fixture(autouse=True)
+def _home_temporal(tmp_path, monkeypatch):
+    """Ninguna prueba toca el home real: el historial y el registro van a tmp_path."""
+    import logging
+
+    from vplus_idle import registro
+    from vplus_idle.consola import app
+
+    casa = tmp_path / "home"
+    casa.mkdir()
+    for var in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(var, str(casa))
+    monkeypatch.setenv("VPLUS_IDLE_LOG", str(casa / ".vplus_idle.log"))
+    monkeypatch.setattr(app, "HISTORIAL", casa / ".vplus_idle_history")
+    monkeypatch.setattr(registro, "ARCHIVO", casa / ".vplus_idle.log")
+    monkeypatch.setattr(registro, "_configurado", False)
+    yield
+    log = logging.getLogger("vplus_idle")   # cierra el archivo de registro de esta prueba
+    for manejador in list(log.handlers):
+        log.removeHandler(manejador)
+        manejador.close()
+
+
 class LinkFalso:
     def GetErrorString(self, codigo):
         return {-610: "Location out of range"}.get(codigo, "error")
