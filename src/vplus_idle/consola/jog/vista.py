@@ -1,4 +1,4 @@
-"""Cómo se ve el jog (jog.py tiene el estado y mueve el robot; los estilos jog-* están
+"""Cómo se ve el jog (area.py tiene el estado y mueve el robot; los estilos jog-* están
 en estilos.py).
 
     Tab  Articular  Mundo     M  Continuo  Pasos     +/- Velocidad  10  20 …  %

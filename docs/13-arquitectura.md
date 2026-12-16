@@ -43,7 +43,8 @@ omron-vpp-idle/
 │       │   ├── ficha.py      Ficha del robot (/robot)
 │       │   ├── articulaciones.py  Cómo se muestra una articulación (valor, límites, fuera de rango, regla): panel, jog y ficha
 │       │   ├── jog/          Jog: mover el robot con el teclado (una vista del área)
-│       │   │   ├── jog.py        La vista Jog: arma las piezas y cumple el contrato Vista
+│       │   │   ├── area.py       La vista Jog: arma las piezas y cumple el contrato Vista
+│       │   │   ├── errores.py    Cómo se muestra un error del robot en el jog
 │       │   │   ├── niveles.py    Sistema, modo y nivel (velocidad o paso) y cómo se cambian
 │       │   │   ├── continuo.py   Jog continuo: la tecla apretada, el hilo de tick() y el candado
 │       │   │   ├── pasos.py      Modo pasos: un movimiento corto por pulsación

@@ -18,7 +18,7 @@ dibuja en el área izquierda, bajo la franja de Cubo, con el panel del robot a l
 derecha. Sin pantalla (pruebas, tubería) idle.en_area llama correr(), que abre una
 aplicación propia con el mismo contenedor.
 
-- jog.py:       Jog, la vista: arma las piezas de abajo y cumple el contrato Vista.
+- area.py:      Jog, la vista: arma las piezas de abajo y cumple el contrato Vista.
 - niveles.py:   sistema, modo y nivel (velocidad o tamaño del paso) y cómo se cambian.
 - errores.py:   cómo se muestra un error del robot (motivo, primera_linea).
 - continuo.py:  el jog continuo: la tecla apretada, el hilo que llama a tick() y el candado.
@@ -28,6 +28,6 @@ aplicación propia con el mismo contenedor.
 - filas.py:     las filas del dibujo: una por articulación o por eje de mundo.
 """
 
-from .jog import Jog
+from .area import Jog
 
 __all__ = ["Jog"]
