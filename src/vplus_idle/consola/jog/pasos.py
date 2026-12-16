@@ -3,7 +3,7 @@ MOVES en mundo), en otro hilo para que la pantalla siga respondiendo."""
 
 import threading
 
-from .continuo import primera_linea
+from .errores import primera_linea
 from .niveles import GIRO_POR_PASO
 from .teclas import NOMBRE_EJE
 

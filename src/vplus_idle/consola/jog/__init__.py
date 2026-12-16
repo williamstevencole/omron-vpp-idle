@@ -20,6 +20,7 @@ aplicación propia con el mismo contenedor.
 
 - jog.py:       Jog, la vista: arma las piezas de abajo y cumple el contrato Vista.
 - niveles.py:   sistema, modo y nivel (velocidad o tamaño del paso) y cómo se cambian.
+- errores.py:   cómo se muestra un error del robot (motivo, primera_linea).
 - continuo.py:  el jog continuo: la tecla apretada, el hilo que llama a tick() y el candado.
 - pasos.py:     el modo pasos: cada pulsación, un movimiento corto en otro hilo.
 - teclas.py:    qué hace cada tecla y los nombres de los ejes.

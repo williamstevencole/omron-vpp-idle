@@ -10,6 +10,8 @@ backend a la vez.
 import logging
 import time
 
+from .errores import motivo, primera_linea
+
 _log = logging.getLogger("vplus_idle.jog")
 
 # Cuánto se espera una repetición de la tecla antes de dar por hecho que se soltó.
@@ -132,12 +134,3 @@ class Continuo:
         if self._usado:
             self._usado = False
             self.backend.jog_terminar()
-
-
-def motivo(e) -> str:
-    """El error completo en una línea, para diagnosticar."""
-    return " ".join(str(e).split())[:300] or type(e).__name__
-
-
-def primera_linea(e) -> str:
-    return (str(e).strip().splitlines() or [type(e).__name__])[0][:110]
