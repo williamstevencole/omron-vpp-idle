@@ -1,5 +1,5 @@
-"""Comandos / para trabajar con el robot: posiciones guardadas, jog y programas en
-segundo plano. Se registran en comandos.COMANDOS al importarse (ver comandos.py).
+"""Comandos para mover el robot: posiciones guardadas (/puntos, /aqui, /punto, /ir)
+y el jog con el teclado (/jog).
 
 Funcionan con el simulador y con ACE (backends.base.ConPosiciones).
 """
@@ -10,10 +10,9 @@ from rich.text import Text
 
 from omron_ace.posiciones import es_nombre_valido
 
-from ..backends import Capacidad
-from . import ejecucion
-from .comandos import comando
-from .jog import Jog
+from ...backends import Capacidad
+from ..jog import Jog
+from .base import comando, ejecutar_linea
 
 APROXIMACION_MM = 50   # /ir: altura de aproximación por defecto
 
@@ -41,13 +40,6 @@ def _numeros(textos):
         return [float(t) for t in textos]
     except ValueError:
         return None
-
-
-def _ejecutar(idle, linea):
-    """Manda una instrucción como si se hubiera escrito, con la animación de Cubo."""
-    r = ejecucion.ejecutar(idle, linea)
-    idle.mostrar(r, linea)
-    return r.ok
 
 
 # ---------------------------------------------------------------------------
@@ -138,7 +130,7 @@ def _ir(idle, args):
     # APPRO: articular hasta quedar mm por encima; MOVES: baja en línea recta
     pasos = ([f"DO APPRO {nombre}, {mm[0]:g}"] if mm[0] else []) + [f"DO MOVES {nombre}"]
     for linea in pasos:
-        if not _ejecutar(idle, linea):
+        if not ejecutar_linea(idle, linea):
             return
     idle.consola.print(f"[dim]En {nombre}. Para alejarte: DEPARTS {mm[0]:g}[/]")
 
@@ -178,27 +170,3 @@ def _jog(idle, args):
                        (f" [green]{b.fmt_pose(pose)}[/]" if pose else ""))
     if juntas:
         idle.consola.print("[green]" + "  ".join(f"J{i}={v:.3f}" for i, v in enumerate(juntas, 1)) + "[/]")
-
-
-# ---------------------------------------------------------------------------
-# Programas en segundo plano
-# ---------------------------------------------------------------------------
-@comando("/correr", "correr sin bloquear", "/fondo", args="nombre", grupo="Programas")
-def _correr(idle, args):
-    if len(args) != 1:
-        idle.uso("/correr <programa>")
-        return
-    b = idle.backend
-    if Capacidad.FONDO not in b.capacidades:
-        # El simulador ejecuta los programas al instante: no hace falta el segundo plano
-        _ejecutar(idle, f"EXECUTE {args[0]}")
-        return
-    if b.real and not idle.confirmar(f"¿Ejecutar {args[0]} en el ROBOT REAL?",
-                                     "corre en segundo plano; /parar lo detiene"):
-        return
-    r = b.correr_en_fondo(args[0])
-    if r.ok:
-        idle.cubo.poner("trabajando")
-        idle.consola.print(idle.con_cubo(r.texto, "trabajando", "yellow"))
-    else:
-        idle.mostrar(r)

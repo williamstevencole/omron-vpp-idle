@@ -105,9 +105,9 @@ class EditorFalso:
 
 @pytest.fixture
 def con_editor_falso(idle, monkeypatch):
-    from vplus_idle.consola import comandos
+    from vplus_idle.consola.comandos import programas
     EditorFalso.abiertos = []
-    monkeypatch.setattr(comandos, "Editor", EditorFalso)
+    monkeypatch.setattr(programas, "Editor", EditorFalso)
     idle.interactivo = True  # "hay terminal"
     return idle
 

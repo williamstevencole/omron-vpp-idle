@@ -25,8 +25,13 @@ omron-vpp-idle/
 │       ├── vistas.py         El contrato Vista (jog, editor en el área de la pantalla) y EstadoBanda (lo que dice la franja)
 │       ├── consola/          La interfaz
 │       │   ├── app.py        El bucle: leer → decidir → mostrar
-│       │   ├── comandos.py   Los comandos / (registro con decorador: args y grupo de /ayuda)
-│       │   ├── comandos_robot.py  /puntos, /aqui, /punto, /ir, /jog, /correr
+│       │   ├── comandos/     Los comandos /, un archivo por tema
+│       │   │   ├── base.py       Registro con decorador (args y grupo de /ayuda) y ejecutar_comando
+│       │   │   ├── ayuda.py      /ayuda, /limpiar
+│       │   │   ├── conexion.py   /ace, /conectar, /desconectar
+│       │   │   ├── robot.py      /robot, /estado, /alcance, /velocidad, /potencia, /parar, /panico
+│       │   │   ├── programas.py  /programa, /cargar, /guardar, /correr
+│       │   │   └── movimiento.py /puntos, /aqui, /punto, /ir, /jog
 │       │   ├── pantalla.py   Pantalla completa: franja, salida y prompt (70 %) y panel lateral (30 %); los comandos corren en un hilo
 │       │   ├── salida.py     Búfer de lo impreso con rich: se vuelve a acomodar al ancho de la salida
 │       │   ├── dialogos.py   Lo que el hilo de trabajo pide: elegir(), preguntar() y en_area(vista)
@@ -45,7 +50,11 @@ omron-vpp-idle/
 │       ├── backends/         A quién se mandan las líneas de V+
 │       │   ├── base.py       Resultado, Capacidad, el contrato Backend y BackendBase (sus valores por defecto)
 │       │   ├── fabrica.py    Cómo se arma cada backend (simulador, emulador, robot real)
-│       │   ├── ace.py        BackendAce: el controlador por omron_ace
+│       │   ├── ace/          BackendAce: el controlador por omron_ace
+│       │   │   ├── backend.py    Conexión, comandos, programas y posiciones
+│       │   │   ├── conexion.py   Cargar la DLL y conectar sin colgarse
+│       │   │   ├── lectura.py    Lo que se lee en segundo plano y la salud del enlace
+│       │   │   └── jog.py        Jog continuo (idle.jog) y en pasos
 │       │   └── simulador/    Intérprete local de V+ y sus expresiones
 │       └── mascota/          Cubo
 │           ├── sprites.py    Datos: ojos, ánimos, brazos, pinza
@@ -66,7 +75,7 @@ omron-vpp-idle/
 
 | Quiero... | Dónde |
 |---|---|
-| Un comando `/` nuevo | Una función con `@comando(...)` en `vplus_idle/consola/comandos.py`. La ayuda y el autocompletado se actualizan solos. |
+| Un comando `/` nuevo | Una función con `@comando(...)` en el archivo de su tema en `vplus_idle/consola/comandos/` (uno nuevo se importa en su `__init__.py`). La ayuda y el autocompletado se actualizan solos. |
 | Otra función del robot | Un método en `omron_ace/robot.py` (ver [API de Python](06-api-python.md#agregar-una-función-nueva)) y, si hace falta, un método en `BackendAce`. |
 | Otro destino para los comandos (otro controlador, un socket...) | Una clase en `vplus_idle/backends/` que herede de `BackendBase`, declare sus `capacidades` y se arme en `fabrica.py`. |
 | Más V+ en el simulador | `backends/simulador/interprete.py` (`_despachar` para el monitor, `_instruccion` para programas). |

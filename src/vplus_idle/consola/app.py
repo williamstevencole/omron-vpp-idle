@@ -3,7 +3,7 @@
 Este archivo solo orquesta: lee la línea, decide si es un comando / o V+
 y muestra el resultado. Lo demás vive en:
 - pantalla.py y lateral.py: la pantalla completa, con el panel del robot al lado.
-- comandos.py: los comandos /.
+- comandos/: los comandos / (un archivo por tema).
 - ejecucion.py: correr V+ en el backend.
 - completado.py y estilos.py: autocompletado y colores del prompt.
 

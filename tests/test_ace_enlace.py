@@ -65,10 +65,10 @@ def test_conexion_que_llega_tarde_se_cierra(robot_falso, monkeypatch):
 def test_conexion_tardia_que_falla_al_cerrar_no_revienta(robot_falso, monkeypatch):
     from vplus_idle.backends import BackendAce
 
-    from vplus_idle.backends import ace
+    from vplus_idle.backends.ace import conexion
 
     registrados = []
-    monkeypatch.setattr(ace, "_log", SimpleNamespace(
+    monkeypatch.setattr(conexion, "_log", SimpleNamespace(
         warning=lambda msj, *a: registrados.append(msj % a),
         exception=lambda msj, *a: registrados.append(msj % a)))
     seguir, creados = _conexion_lenta(monkeypatch, cierre_falla=True)
