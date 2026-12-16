@@ -98,9 +98,14 @@ _ES_SCARA = re.compile(r"\b(i4|i4L|e?cobra|scara|cobra)\b", re.I)
 #   así que es aproximado), J3 de 0 a 180 mm medido en el emulador (docs/09), J4 ±360°.
 # - Viper 650/850: hoja de datos de Omron Viper 650 (J1 ±170°, J2 -190°/+45°, J3 -29°/+256°,
 #   J4 ±190°, J5 ±120°, J6 ±360°). No verificado en el robot.
+# - i4-650H/750H/850H: hoja de datos de Omron i4H (J1 ±152°, J2 ±140°, J4 ±360°); J3 va de
+#   0 a la carrera del modelo, que dice su nombre en ID ("i4 850H 410mm" -> 410 mm).
+#   None en la tabla: se completa con la carrera (_con_carrera).
 LIMITES_DE_CATALOGO = [
     (re.compile(r"\bi4[\s-]*350\s*L\b", re.I),
      [(-135.0, 135.0), (-135.0, 135.0), (0.0, 180.0), (-360.0, 360.0)]),
+    (re.compile(r"\bi4[\s-]*(650|750|850)\s*H\b", re.I),
+     [(-152.0, 152.0), (-140.0, 140.0), None, (-360.0, 360.0)]),
     (re.compile(r"\bviper[\s-]*s?\s*(650|850)\b", re.I),
      [(-170.0, 170.0), (-190.0, 45.0), (-29.0, 256.0), (-190.0, 190.0), (-120.0, 120.0), (-360.0, 360.0)]),
 ]
@@ -110,8 +115,16 @@ def limites_de_catalogo(modelo: str) -> list:
     """[(mínimo, máximo)] del modelo según su hoja de datos, o [] si no está en la tabla."""
     for patron, limites in LIMITES_DE_CATALOGO:
         if patron.search(modelo or ""):
-            return list(limites)
+            return _con_carrera(limites, modelo)
     return []
+
+
+def _con_carrera(limites, modelo):
+    """Reemplaza un None de la tabla por (0, carrera) con la carrera del nombre del modelo
+    ("410mm"); si el nombre no la dice, (None, None): ese eje queda sin límites."""
+    m = re.search(r"(\d+)\s*mm\b", modelo or "", re.I)
+    carrera = (0.0, float(m.group(1))) if m else (None, None)
+    return [carrera if par is None else par for par in limites]
 
 
 def tipo_de_robot(modelo: str, n_juntas: int) -> str:

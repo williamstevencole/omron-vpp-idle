@@ -73,3 +73,11 @@ def test_joint_limits_por_biseccion():
             return float(bits)
 
     assert Falso().joint_limits() == [(-135.0, 135.0), (-142.5, 142.5), (0.0, 180.0), (None, None)]
+
+
+def test_limites_de_catalogo_i4h_con_la_carrera_del_nombre():
+    from omron_ace.identidad import limites_de_catalogo
+    assert limites_de_catalogo("i4 850H 410mm Robot.") == [(-152.0, 152.0), (-140.0, 140.0), (0.0, 410.0),
+                                                           (-360.0, 360.0)]
+    assert limites_de_catalogo("i4-650H 210mm")[2] == (0.0, 210.0)
+    assert limites_de_catalogo("i4 750H")[2] == (None, None)     # sin carrera en el nombre: J3 sin límites

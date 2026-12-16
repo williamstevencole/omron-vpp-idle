@@ -152,8 +152,9 @@ class AceRobot:
         INRANGE(#PPOINT(...)): con las demas articulaciones donde estan, se busca por
         biseccion el valor mas lejano en que INRANGE no marca el bit de esa articulacion
         (bits 1-12, ver vplus.motivos_inrange). Unas 18 consultas por extremo: hacerlo
-        una vez al conectar, no en cada refresco. Sin probar contra un controlador:
-        quien lo llama debe tener un plan B (los limites de catalogo)."""
+        una vez al conectar, no en cada refresco. En el emulador de ACE (eV+ 6.1) INRANGE
+        no acepta un #PPOINT (-454 Missing argument) y esto falla enseguida: quien lo
+        llama debe tener un plan B (los limites de catalogo)."""
         actuales = list(self.joints())
         return [(self._joint_limit(actuales, i, -1, span, precision),
                  self._joint_limit(actuales, i, +1, span, precision)) for i in range(len(actuales))]
