@@ -69,7 +69,14 @@ omron-vpp-idle/
 │           ├── sprites.py    Datos: ojos, ánimos, brazos, pinza
 │           └── cubo.py       Arma el dibujo con esos datos
 ├── tests/                    pytest, con un robot falso (no necesita ACE)
-├── ejemplos/                 demo_move.py, ejemplo.v2
+├── ejemplos/                 demo_move.py, ejemplo.v2, prueba_real.v2
+├── empaquetado/              Instalador de Windows (docs/16-instalador.md)
+│   ├── construir.ps1         Pruebas → PyInstaller → Inno Setup, en un solo paso
+│   ├── vplus-idle.spec       PyInstaller: la app en modo carpeta, con su Python
+│   ├── vplus_idle_app.py     Punto de entrada del ejecutable (fuerza UTF-8)
+│   ├── instalador.iss        Inno Setup: instalación por usuario, accesos directos, aviso si falta ACE
+│   └── icono.py              Genera vplus-idle.ico (Cubo) con los colores de paleta.py
+├── .github/workflows/        pruebas.yml (cada push) e instalador.yml (tag v* → Releases)
 └── docs/
 ```
 
@@ -118,4 +125,6 @@ omron-vpp-idle/
   | `build` / `chore` | Empaquetado, dependencias, configuración |
 
   Con un alcance opcional: `feat(consola): ...`, `fix(simulador): ...`, `refactor(api): ...`. El cuerpo explica **por qué**, no solo qué.
-- **Antes de cada commit:** `pytest` en verde y, si se tocó la conexión, una prueba a mano con el emulador.
+- **Antes de cada commit:** `pytest` en verde y, si se tocó la conexión, una prueba a mano con el emulador. GitHub Actions vuelve a correr las pruebas en cada push.
+- **Una versión nueva:** subir `version` en `pyproject.toml`, commit, y un tag `vX.Y.Z` con la misma versión. GitHub Actions arma el instalador y lo publica en Releases ([Instalador de Windows](16-instalador.md#publicar-una-versión-github-releases)).
+- **Si se agrega una dependencia o un módulo que se importa por nombre** (con `importlib`), revisar que el ejecutable lo incluya: `.\empaquetado\construir.ps1 -SinPruebas` y abrir `dist\vplus-idle\vplus-idle.exe`.

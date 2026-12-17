@@ -23,7 +23,11 @@ Python carga con **pythonnet** la librería .NET que trae ACE y, con ella, manda
 - Windows con **Omron ACE 4.8** instalado. Para el emulador, ACE abierto con un proyecto en emulación online; para un robot real, basta con que esté instalado.
 - Python 3 (probado con 3.12 y 3.15).
 
-## Inicio rápido
+## Instalar
+
+**Para usar la consola:** descargar `VPlusIDLE-Setup-<versión>.exe` de [Releases](https://github.com/williamstevencole/omron-vpp-idle/releases) e instalarlo. No necesita Python ni permisos de administrador; ACE 4.8 se instala aparte (sin ACE funciona el simulador). Ver [Instalador de Windows](docs/16-instalador.md).
+
+**Para desarrollar:**
 
 ```powershell
 python -m venv .venv
@@ -107,6 +111,7 @@ with AceRobot(port_offset=1020) as r:   # emulador (usa tu offset); robot real: 
 | [`src/robot_cli/`](src/robot_cli/) | CLI interactivo con puntos guardados (`robot-cli`). |
 | [`ejemplos/`](ejemplos/) | `demo_move.py` y un programa V+ de ejemplo. |
 | [`tests/`](tests/) | Pruebas con `pytest`; no necesitan ACE. |
+| [`empaquetado/`](empaquetado/) | Instalador de Windows (PyInstaller + Inno Setup). |
 | [`docs/`](docs/README.md) | Documentación completa. Organización del código: [Arquitectura](docs/13-arquitectura.md). |
 
 ## Documentación
@@ -128,10 +133,13 @@ with AceRobot(port_offset=1020) as r:   # emulador (usa tu offset); robot real: 
 | [Arquitectura](docs/13-arquitectura.md) | Carpetas, cómo extender y flujo de commits |
 | [Avance del proyecto](docs/14-avance.md) | Estado para el informe: funcionalidades, pruebas, hallazgos y pendientes |
 | [Prueba con el robot real](docs/15-prueba-robot-real.md) | Guion paso a paso para la primera prueba con hardware |
+| [Instalador de Windows](docs/16-instalador.md) | Instalar sin Python y publicar una versión nueva |
 
 ## Estado
 
 - ✅ Probado de punta a punta con el emulador de ACE 4.8 (robot i4-350L): conexión, movimientos, errores, programas y V+ Modules.
-- ✅ 167 pruebas automáticas (`pytest`) que no necesitan ACE.
+- ✅ Probado con un **robot real** (Omron Viper): conexión, ficha del robot, jog por articulación (pasos y continuo) y movimientos.
+- ✅ 322 pruebas automáticas (`pytest`) que no necesitan ACE, también en GitHub Actions.
+- ✅ Instalador de Windows (`VPlusIDLE-Setup-<versión>.exe`) que no necesita Python.
 - ⚠️ **No probado todavía con un robot real.** Lee [docs/04-robot-real.md](docs/04-robot-real.md) antes de intentarlo.
 - Resumen del avance para el informe: [docs/14-avance.md](docs/14-avance.md).
