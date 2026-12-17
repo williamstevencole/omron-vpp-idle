@@ -42,4 +42,8 @@ if (-not $iscc) {
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup falló." }
 
 $salida = Join-Path $raiz "dist\VPlusIDLE-Setup-$version.exe"
+# La huella que /actualizar comprueba antes de instalar (formato de sha256sum)
+$huella = (Get-FileHash -Algorithm SHA256 $salida).Hash.ToLower()
+"$huella  VPlusIDLE-Setup-$version.exe" | Set-Content -Encoding ascii -NoNewline "$salida.sha256"
 Write-Host "`nListo: $salida" -ForegroundColor Green
+Write-Host "SHA-256: $huella" -ForegroundColor DarkGray

@@ -40,6 +40,9 @@ SolidCompression=yes
 WizardStyle=modern
 ; Avisa a Windows que cambió el PATH (las terminales que se abran después lo ven)
 ChangesEnvironment=yes
+; Una actualización con la consola abierta: el instalador la cierra (Restart Manager)
+CloseApplications=yes
+RestartApplications=no
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -68,6 +71,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{code:Lanzador}"; Parameters: "{cod
 [Run]
 Filename: "{code:Lanzador}"; Parameters: "{code:Argumentos|}"; WorkingDir: "{app}"; \
   Description: "Abrir {#AppName}"; Flags: postinstall nowait skipifsilent
+; /actualizar abre el instalador en silencio con /RELANZAR=1: al terminar, vuelve a abrir la consola
+Filename: "{code:Lanzador}"; Parameters: "{code:Argumentos|}"; WorkingDir: "{app}"; \
+  Flags: nowait; Check: Relanzar
 
 [Code]
 const
@@ -95,6 +101,12 @@ begin
               ExpandConstant('{app}\{#AppExe}') + '" ' + Param
   else
     Result := Param;
+end;
+
+{ La actualización desde la consola (/actualizar) pasa /RELANZAR=1. }
+function Relanzar: Boolean;
+begin
+  Result := ExpandConstant('{param:RELANZAR|0}') = '1';
 end;
 
 { --- PATH: el del usuario, o el del sistema si se instaló para todos --------- }

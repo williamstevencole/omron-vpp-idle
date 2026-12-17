@@ -14,6 +14,7 @@ se imprime directo.
 
 import logging
 import sys
+import threading
 from pathlib import Path
 
 from prompt_toolkit.history import FileHistory, InMemoryHistory
@@ -250,7 +251,9 @@ class IDLE:
     def correr(self):
         registro.configurar()   # los tracebacks van al archivo de registro, no a la pantalla
         self.banner()
-        if self.pantalla:
+        if self.pantalla:   # ¿hay una versión nueva? En otro hilo: no demora el arranque
+            from .comandos.actualizar import avisar_si_hay_nueva
+            threading.Thread(target=avisar_si_hay_nueva, args=(self,), daemon=True).start()
             self.pantalla.correr(al_empezar=(lambda: ejecutar_comando(self, self.inicio)) if self.inicio else None)
         else:
             if self.inicio:

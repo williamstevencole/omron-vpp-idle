@@ -74,7 +74,8 @@ def ejecutar_comando(idle, linea) -> bool:
         idle.consola.print(Text(f"Comando desconocido: {nombre}. Escribe /ayuda", style="yellow"))
         return True
     try:
-        COMANDOS[nombre].funcion(idle, args)
+        if COMANDOS[nombre].funcion(idle, args) is False:   # el comando pide cerrar (/actualizar)
+            return False
     except Exception as e:  # noqa: BLE001 - errores de V+ / .NET / red
         import logging   # solo hace falta cuando un comando falla
         logging.getLogger(__package__).exception("Falló el comando %r", linea)   # traceback al registro

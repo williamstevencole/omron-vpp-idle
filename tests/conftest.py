@@ -23,6 +23,7 @@ def _home_temporal(tmp_path, monkeypatch):
     for var in ("HOME", "USERPROFILE"):
         monkeypatch.setenv(var, str(casa))
     monkeypatch.setenv("VPLUS_IDLE_LOG", str(casa / ".vplus_idle.log"))
+    monkeypatch.setenv("VPLUS_IDLE_ACTUALIZAR", "0")      # ninguna prueba consulta GitHub
     monkeypatch.setattr(app, "HISTORIAL", casa / ".vplus_idle_history")
     monkeypatch.setattr(registro, "ARCHIVO", casa / ".vplus_idle.log")
     monkeypatch.setattr(registro, "_configurado", False)

@@ -50,11 +50,17 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: instalador
-          path: dist/VPlusIDLE-Setup-*.exe
+          path: |
+            dist/VPlusIDLE-Setup-*.exe
+            dist/VPlusIDLE-Setup-*.exe.sha256
 
       - name: Publicar en Releases
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/VPlusIDLE-Setup-*.exe
+          # El .sha256 es obligatorio: /actualizar no instala sin verificar la huella
+          files: |
+            dist/VPlusIDLE-Setup-*.exe
+            dist/VPlusIDLE-Setup-*.exe.sha256
+          fail_on_unmatched_files: true
           generate_release_notes: true
