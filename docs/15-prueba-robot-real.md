@@ -83,10 +83,10 @@ El panel arranca en **articular**: se elige la articulación con `↑`/`↓` o s
 | 4.6 | `3`, `→`, `←` | J3 (codo) ±1° | |
 | 4.7 | `5`, `+`, `→`, `←` | J5 (muñeca) ±5° | |
 | 4.8 | `↓` y `↑` | Cambia de articulación resaltada, sin mover el robot | |
-| 4.9 | `M` | Cambia a **continuo**: `velocidad 25 %` (del monitor) | |
+| 4.9 | `M` | Cambia a **continuo**: `velocidad 10 % del monitor (≈1 % real)` | |
 | 4.10 | `1`, mantener `→` 1 segundo y soltar | J1 gira **de forma fluida** mientras está apretada y **para al soltar**. Si sale `Jog continuo no disponible (…)`, anota el mensaje completo; el panel sigue en pasos | |
 | 4.11 | Mantener `←` y apretar `Espacio` | Para de inmediato | |
-| 4.12 | `+` y mantener `→` medio segundo | Más rápido (50 %) | |
+| 4.12 | `+` y mantener `→` medio segundo | Más rápido (20 %). Subir de a un nivel: si se siente brusco, anotar a partir de qué nivel | |
 | 4.13 | `Tab` | Cambia a **mundo** (X Y Z). Repetir 4.10 con `→`: mueve en X | |
 | 4.14 | Mantener una tecla y desconectar el cable de red *(solo si el encargado lo autoriza)* | El robot **para solo** al dejar de recibir la señal | |
 | 4.15 | `Esc` | Sale. Muestra la posición y las articulaciones finales | |

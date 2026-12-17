@@ -4,7 +4,7 @@ Pendientes e ideas, ordenados por prioridad. El estado actual está en [Avance d
 
 ## 1. Validar
 
-- **Robot real.** Seguir los pasos de [Robot real](04-robot-real.md): primero solo lectura (`STATUS`, `/estado`, `LISTL`, `/robot`), después `APPRO`/`MOVE`/`DEPART` a una posición guardada al 10 %.
+- **Robot real.** Ya se probó con un Viper la conexión, `/robot` y el jog (pasos y continuo). Falta completar el [guion de prueba](15-prueba-robot-real.md): posiciones (`/puntos`, `/ir`), programas (`EXECUTE`, `/correr`) y la salida en vivo.
 - **Editor en una terminal real.** Solo se probó con un teclado simulado. Revisar que `Ctrl+S`, `Ctrl+Q` y `Ctrl+Z` lleguen en Windows Terminal y en PowerShell.
 - **`state(1)`.** El emulador devolvió 3 y luego 4; falta confirmar qué significa el 3 para mostrar bien la etiqueta en `/estado`.
 
@@ -25,7 +25,7 @@ Lo que se guarda con `/programa` queda en la memoria del controlador. Opciones:
 | Comando | Qué haría |
 |---|---|
 | ~~`/puntos`, `/aqui`, `/punto`, `/ir`, `/jog`~~ | Hechos |
-| `/jog articular` | Mover articulación por articulación |
+| ~~`/jog articular`~~ | Hecho: el jog arranca por articulación |
 | `/mover x y z`, `/relativo dx dy dz`, `/articular j1..j4` | Moverse sin escribir `TRANS(...)` |
 | `/io`, `/senal n on\|off` | Ver y activar entradas y salidas digitales |
 | `/error` | El último error con su explicación de [Códigos de error](08-errores.md) |
@@ -36,7 +36,9 @@ También: `Ctrl+R` en el editor para guardar y ejecutar, `Ctrl+F` para buscar, a
 
 ## 5. Infraestructura
 
-- GitHub Actions que corra `pytest` en cada push (las pruebas no necesitan ACE).
+- ~~GitHub Actions que corra `pytest` en cada push~~ e ~~instalador de Windows publicado en Releases~~: hechos ([Instalador de Windows](16-instalador.md)).
+- **Probar el instalador de punta a punta en una PC sin Python**: conectar al emulador y a un robot desde la app instalada, y la primera corrida del flujo de GitHub Actions.
+- **Firmar el instalador** con un certificado de código, para que Windows no muestre el aviso de SmartScreen.
 - `.gitattributes` para los finales de línea.
 - Decidir si `robot_cli` se retira cuando la consola tenga `/puntos`. Mientras tanto, que detecte el offset del emulador.
 

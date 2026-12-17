@@ -157,9 +157,9 @@ Con un robot real la consola es más cuidadosa que con el emulador:
 | `/velocidad` más de 30 % | Sin preguntar | Pide confirmar |
 | `Ctrl+C` mientras algo corre | `ABORT 0` (para al terminar el movimiento) | **`PANIC`** (para de inmediato, sin apagar la potencia) |
 | `EXECUTE`, `/correr`, `/programa`, `/cargar` | Sin preguntar | Piden confirmar |
-| `/jog` | Velocidades 5, 20 y 50 %; pasos de 1, 10 y 50 mm | Pide confirmar; velocidades 5 y 20 %, pasos de 1 y 10 mm |
+| `/jog` | Continuo de 10 a 100 % de la velocidad del monitor; pasos de 1°, 5° y 15° (o 1, 10 y 50 mm) | Pide confirmar; las mismas velocidades (el monitor ya arranca en 10 %); pasos de 1° y 5° (o 1 y 10 mm) |
 
-> Probado con el robot falso de las pruebas; todavía **no con hardware**. Ver [Robot real](04-robot-real.md).
+> Probado con el robot falso de las pruebas y, en parte, con un **Viper real**: conexión, `/robot`, `/jog` (pasos y continuo) y movimientos. Ver [Robot real](04-robot-real.md).
 
 ## Editor de programas
 
