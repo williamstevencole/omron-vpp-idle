@@ -47,12 +47,13 @@ La consola no escribe en la carpeta del programa. Lo que guarda va a la carpeta 
 |---|---|
 | `%USERPROFILE%\.vplus_idle_history` | Historial de comandos (↑). |
 | `%USERPROFILE%\.vplus_idle.log` | Registro de errores con su traza: es lo primero que hay que mandar si algo falla. |
+| `%USERPROFILE%\.vplus_idle_actualizacion.json` | El día en que se buscó una versión nueva por última vez (se busca una vez al día). |
 
 Desde el acceso directo, la carpeta de trabajo es la del programa: `/cargar ejemplos\ejemplo.v2` funciona tal cual.
 
 ### Actualizar y desinstalar
 
-- **Actualizar:** instalar la versión nueva encima; reemplaza la anterior.
+- **Actualizar desde la consola:** `/actualizar` (ver abajo). También sirve bajar el instalador nuevo de Releases e instalarlo encima: reemplaza la versión anterior.
 - **Desinstalar:** Configuración → Aplicaciones → **V+ IDLE** → Desinstalar. Borra la carpeta del programa y los accesos directos y la quita del `PATH`; el historial y el registro quedan.
 
 ### Desde la terminal: `aceidle`
@@ -70,6 +71,35 @@ aceidle --help
 
 `vplus-idle` funciona igual. Si `aceidle` no se reconoce: cerrar y abrir la terminal (las que ya estaban abiertas no ven el `PATH` nuevo), o revisar que la opción del `PATH` haya quedado marcada al instalar.
 
+### Actualizar desde la consola: `/actualizar`
+
+La consola instalada sabe buscar versiones nuevas en [GitHub Releases](https://github.com/williamstevencole/omron-vpp-idle/releases):
+
+- **Al arrancar**, como mucho una vez al día y en segundo plano (no demora la apertura), revisa si hay una versión nueva. Si la hay, lo dice en la salida: *Hay una versión nueva de V+ IDLE: 0.3.0 (tienes 0.2.0). Escribe /actualizar.* Sin internet no dice nada.
+- **`/actualizar`** muestra la versión nueva, su tamaño y sus novedades, y pregunta si instalarla. Con **Sí**:
+
+```
+V+ ❯ /actualizar
+Versión instalada 0.2.0  ·  nueva 0.3.0 (15 MB)
+- feat(consola): ...
+¿Descargar e instalar la 0.3.0? › Sí
+Descargando 0.3.0... 100%
+Instalando la 0.3.0: la consola se cierra y se vuelve a abrir sola en unos segundos.
+```
+
+1. Descarga el instalador a una carpeta temporal y **comprueba su huella SHA-256** con el archivo `.sha256` publicado junto a él. Si no coincide (descarga corrupta o alterada), lo borra y no instala nada.
+2. Abre el instalador en modo silencioso y **cierra la consola**: Windows no deja reemplazar un programa abierto. Si el robot estaba conectado, se desconecta ordenadamente, como con `/salir`.
+3. El instalador reemplaza los archivos y **vuelve a abrir la consola**. El historial, el registro, el `PATH` y los accesos directos quedan como estaban.
+4. La próxima vez que se abre la consola, borra el instalador descargado.
+
+Detalles:
+
+- **No pide permisos de administrador** (la instalación es por usuario).
+- **Con un programa corriendo** (`/correr`) no actualiza: primero hay que detenerlo con `/parar`.
+- **Desde el código fuente** (`.venv`) no instala nada: muestra la versión nueva y recuerda usar `git pull`. Tampoco revisa al arrancar.
+- **Privacidad:** la única consulta es a la API pública de GitHub, con un nombre de programa genérico. No se manda nada del usuario, de la PC ni del robot.
+- **Variables de entorno:** `VPLUS_IDLE_ACTUALIZAR=0` apaga la revisión al arrancar; `VPLUS_IDLE_API` cambia de dónde se lee la última versión (por ejemplo, un fork o un servidor de prueba).
+
 ## Armar una versión nueva
 
 ### Cómo funciona
@@ -82,13 +112,15 @@ empaquetado/construir.ps1
    1. pytest
    2. PyInstaller  (vplus-idle.spec)   ──>  dist/vplus-idle/            app con Python y librerías
    3. Inno Setup   (instalador.iss)    ──>  dist/VPlusIDLE-Setup-X.Y.Z.exe
+                                       ──>  dist/VPlusIDLE-Setup-X.Y.Z.exe.sha256   (huella para /actualizar)
 ```
 
 | Archivo | Qué hace |
 |---|---|
 | `empaquetado/vplus-idle.spec` | Configura PyInstaller: modo **carpeta** (arranca más rápido que un solo `.exe` y los antivirus lo marcan menos), incluye todos los módulos de `vplus_idle` y `omron_ace` (`omron_ace.robot` se importa recién al conectar) y los metadatos del paquete para que la versión se vea en la consola. |
 | `empaquetado/vplus_idle_app.py` | Punto de entrada del ejecutable. Fuerza UTF-8 en la salida: el ejecutable ignora `PYTHONIOENCODING` y, si la salida está redirigida, Windows usaría cp1252, que no tiene los caracteres de Cubo. |
-| `empaquetado/instalador.iss` | Inno Setup: instalación por usuario, accesos directos (con Windows Terminal si existe), ejemplos y el aviso si falta ACE. |
+| `empaquetado/instalador.iss` | Inno Setup: instalación por usuario, accesos directos (con Windows Terminal si existe), ejemplos, `aceidle` en el `PATH`, el aviso si falta ACE, y `/RELANZAR=1` para volver a abrir la consola después de `/actualizar`. |
+| `src/vplus_idle/actualizacion.py` | Consulta la última versión, descarga y verifica el instalador, y lo lanza. `/actualizar` (en `consola/comandos/actualizar.py`) solo muestra y pregunta. |
 | `empaquetado/vplus-idle.ico` | El ícono: Cubo en pixel art. Lo genera `empaquetado/icono.py` con los colores de `vplus_idle/paleta.py`; solo hay que volver a correrlo si cambia el dibujo o la paleta. |
 | `empaquetado/construir.ps1` | Hace todo en orden y se detiene si algo falla (por ejemplo, si una prueba no pasa). |
 | `.github/workflows/instalador.yml` | Lo mismo en GitHub Actions, y publica el instalador en Releases. |
@@ -129,7 +161,12 @@ C:\temp\vplus-prueba\unins000.exe /VERYSILENT
    git push origin main v0.3.0
    ```
 
-3. GitHub Actions (**Instalador**) corre las pruebas, arma el instalador y crea el release `v0.3.0` con `VPlusIDLE-Setup-0.3.0.exe` y las notas generadas a partir de los commits. Si el tag no coincide con `pyproject.toml`, falla antes de armar nada.
+3. GitHub Actions (**Instalador**) corre las pruebas, arma el instalador y crea el release `v0.3.0` con `VPlusIDLE-Setup-0.3.0.exe`, su `.sha256` y las notas generadas a partir de los commits. Si el tag no coincide con `pyproject.toml`, falla antes de armar nada.
+4. Desde ese momento, las consolas instaladas avisan de la versión nueva al arrancar y se actualizan con `/actualizar`.
+
+> **El release tiene que traer el `.sha256`.** `/actualizar` no instala nada que no pueda verificar. Si se sube un instalador a mano, subir también su huella: `construir.ps1` la deja en `dist\` junto al instalador.
+>
+> **La versión del release manda.** `/actualizar` compara el tag (`v0.3.0`) con la versión instalada: subir siempre la versión en `pyproject.toml` antes de crear el tag.
 
 También se puede lanzar a mano desde la pestaña **Actions → Instalador → Run workflow**: el instalador queda como artefacto del run, sin crear un release.
 
@@ -142,8 +179,11 @@ También se puede lanzar a mano desde la pestaña **Actions → Instalador → R
 | La app instalada | Carga `ejemplos/ejemplo.v2` y corre V+ en el simulador **(probado)**. |
 | `aceidle` en el `PATH` | Después de instalar, `aceidle --version` responde desde una terminal nueva **(probado)**. |
 | Desinstalación | Borra la carpeta y los accesos directos, y deja el `PATH` del usuario exactamente como estaba **(probado)**. |
+| `/actualizar` de punta a punta | Con la 0.2.0 instalada y una 9.9.9 servida por un GitHub falso en `127.0.0.1`: la app instalada la encontró, la descargó, verificó la huella, se cerró, el instalador quedó registrado como 9.9.9 y **volvió a abrir la consola** **(probado)**. |
+| `/actualizar` en las pruebas automáticas | 22 pruebas con un servidor local: versiones, huella que no coincide, release sin huella o sin instalador, sin red, programa corriendo, cancelar, código fuente y el aviso una vez al día **(probado)**. |
 | Conexión al emulador o a un robot desde la app instalada | Pendiente: hay que probarla con el emulador online o con el robot. |
 | GitHub Actions | Pendiente: corre la primera vez que se suba un tag `v*` o se lance a mano. |
+| `/actualizar` contra GitHub de verdad | Pendiente: hacen falta dos versiones publicadas (por ejemplo, `v0.2.0` y después `v0.3.0`). |
 
 ### Problemas conocidos
 
@@ -152,6 +192,8 @@ También se puede lanzar a mano desde la pestaña **Actions → Instalador → R
 | "Windows protegió su PC" al abrir el instalador | No está firmado con un certificado de código. **Más información → Ejecutar de todas formas.** Firmarlo requiere comprar un certificado. |
 | Un antivirus marca el ejecutable | Pasa a veces con programas armados con PyInstaller. El modo carpeta lo reduce; si pasa, agregar una excepción para la carpeta del programa. |
 | `aceidle` no se reconoce como comando | La terminal se abrió antes de instalar: cerrarla y abrir otra. Si sigue, reinstalar con la opción del `PATH` marcada. |
+| `/actualizar`: "No pude consultar GitHub" | Sin internet, un proxy que bloquea `api.github.com`, o todavía no hay ningún release publicado. Se puede bajar el instalador a mano desde Releases. |
+| `/actualizar`: "no trae la huella" | El release se publicó sin el `.sha256`. Subirlo al release (lo genera `construir.ps1`). |
 | `/conectar` dice que no encuentra ACE | ACE no está instalado o está en otra carpeta: definir `ACE_BIN` con la carpeta `bin` de ACE. |
 | Los caracteres de Cubo se ven como `?` o cuadros | La consola clásica con una fuente sin esos caracteres. Usar Windows Terminal (los accesos directos lo usan si está instalado). |
 | `construir.ps1`: "No encontré Inno Setup 6" | Instalarlo con `winget install JRSoftware.InnoSetup --scope user`, o indicar la ruta de `ISCC.exe` en la variable `ISCC`. |

@@ -19,7 +19,8 @@ omron-vpp-idle/
 │   │   ├── comandos.py       Lo que hace cada línea (guardar, ir, mover...)
 │   │   └── puntos.py         Archivo JSON de puntos
 │   └── vplus_idle/           Consola V+ IDLE
-│       ├── __main__.py       Argumentos (--ace, --real)
+│       ├── __main__.py       Argumentos (--ace, --real, --version); comandos aceidle y vplus-idle
+│       ├── actualizacion.py  Versiones nuevas en GitHub Releases: consultar, descargar, verificar SHA-256, instalar
 │       ├── lenguaje.py       Palabras clave y colores de V+
 │       ├── paleta.py         Todos los colores: pantalla, editor y Cubo (ningún otro archivo escribe un #rrggbb)
 │       ├── vistas.py         El contrato Vista (jog, editor en el área de la pantalla) y EstadoBanda (lo que dice la franja)
@@ -33,7 +34,8 @@ omron-vpp-idle/
 │       │   │   ├── conexion.py   /ace, /conectar, /desconectar
 │       │   │   ├── robot.py      /robot, /estado, /alcance, /velocidad, /potencia, /parar, /panico
 │       │   │   ├── programas.py  /programa, /cargar, /guardar, /correr
-│       │   │   └── movimiento.py /puntos, /aqui, /punto, /ir, /jog
+│       │   │   ├── movimiento.py /puntos, /aqui, /punto, /ir, /jog
+│       │   │   └── actualizar.py /actualizar y el aviso de versión nueva al arrancar
 │       │   ├── pantalla.py   Pantalla completa: franja, salida y prompt (70 %) y panel lateral (30 %); los comandos corren en un hilo
 │       │   ├── salida.py     Búfer de lo impreso con rich: se vuelve a acomodar al ancho de la salida
 │       │   ├── dialogos.py   Lo que el hilo de trabajo pide: elegir(), preguntar() y en_area(vista)

@@ -139,7 +139,7 @@ with AceRobot(port_offset=1020) as r:   # emulador (usa tu offset); robot real: 
 
 - ✅ Probado de punta a punta con el emulador de ACE 4.8 (robot i4-350L): conexión, movimientos, errores, programas y V+ Modules.
 - ✅ Probado con un **robot real** (Omron Viper): conexión, ficha del robot, jog por articulación (pasos y continuo) y movimientos.
-- ✅ 322 pruebas automáticas (`pytest`) que no necesitan ACE, también en GitHub Actions.
-- ✅ Instalador de Windows (`VPlusIDLE-Setup-<versión>.exe`) que no necesita Python.
+- ✅ 344 pruebas automáticas (`pytest`) que no necesitan ACE, también en GitHub Actions.
+- ✅ Instalador de Windows (`VPlusIDLE-Setup-<versión>.exe`) que no necesita Python, con `aceidle` en el `PATH` y actualizaciones desde la consola (`/actualizar`).
 - ⚠️ **No probado todavía con un robot real.** Lee [docs/04-robot-real.md](docs/04-robot-real.md) antes de intentarlo.
 - Resumen del avance para el informe: [docs/14-avance.md](docs/14-avance.md).

@@ -31,13 +31,14 @@ El proyecto tiene tres partes, en capas ([Arquitectura](13-arquitectura.md)):
 | **Seguridad** | `/parar` y `Ctrl+C` detienen el robot. En **modo real**: confirmación al conectar, velocidad inicial de 10 %, confirmación para pasar de 30 %, para `EXECUTE` y para guardar programas, y `Ctrl+C` manda `PANIC`. | [Robot real](04-robot-real.md) |
 | **Cubo** | La mascota muestra el estado: trabajando, listo, error, conectado. Tiene animaciones, LED de conexión y pinza. | [Consola](12-consola.md#cubo) |
 | **Pantalla** | Pantalla completa: franja con Cubo y una torre de luces arriba, salida y prompt a la izquierda, y un panel con el robot en vivo (articulaciones con sus límites) a la derecha. `/robot` muestra la ficha del robot (modelo, controlador, tipo y límites de cada articulación). | [Consola](12-consola.md) |
-| **Instalador** | `VPlusIDLE-Setup-<versión>.exe`: instala la consola sin Python ni permisos de administrador, con accesos directos en el menú Inicio. GitHub Actions lo arma y lo publica en Releases con cada versión. | [Instalador](16-instalador.md) |
+| **Instalador** | `VPlusIDLE-Setup-<versión>.exe`: instala la consola sin Python ni permisos de administrador, con accesos directos en el menú Inicio y el comando `aceidle` en el `PATH`. GitHub Actions lo arma y lo publica en Releases con cada versión. | [Instalador](16-instalador.md) |
+| **Actualizaciones** | La consola instalada avisa al arrancar si hay una versión nueva en GitHub. `/actualizar` la descarga, verifica su huella SHA-256, la instala y vuelve a abrir la consola. | [Instalador](16-instalador.md#actualizar-desde-la-consola-actualizar) |
 
 ## Cómo se probó
 
 | Prueba | Resultado |
 |---|---|
-| **Pruebas automáticas** (`pytest`, 322 pruebas) | Todas pasan. Usan un robot falso y un enlace falso que imita las respuestas del controlador real (`-311`, `-318`, `-366`), así que no necesitan ACE y se pueden correr en cualquier PC. GitHub Actions las corre en cada push. |
+| **Pruebas automáticas** (`pytest`, 344 pruebas) | Todas pasan. Usan un robot falso y un enlace falso que imita las respuestas del controlador real (`-311`, `-318`, `-366`), así que no necesitan ACE y se pueden correr en cualquier PC. GitHub Actions las corre en cada push. |
 | **Emulador de ACE 4.8** con el robot i4-350L | Probado de punta a punta: conexión, detección del offset, lectura de posición, movimientos, errores de alcance, `EXECUTE`, listar y editar programas y módulos, recuperación del robot, modo real forzado contra el emulador. |
 | **Robot real** (Omron **Viper**, 6 ejes) | **Probado en parte:** conexión por IP, lectura de posición y articulaciones, jog en pasos (`DRIVE`, `MOVES`) y jog continuo por articulación. De ahí salieron varios hallazgos (abajo). Falta el resto del [guion de prueba](15-prueba-robot-real.md). |
 | **Instalador** | Armado e instalado en silencio en una carpeta temporal: la app instalada carga la DLL de ACE, corre el simulador y se desinstala sin dejar rastros. Falta probarlo en una PC sin Python y conectado al robot. |
@@ -97,6 +98,6 @@ Ver [Próximos pasos](11-proximos-pasos.md).
 | 7 | Menú con flechas para las preguntas, posiciones guardadas (`/puntos`, `/ir`), jog con el teclado y tiempo real (salida en vivo y `/correr`). |
 | 8 | Primera prueba con un robot real (Viper): jog por articulación y jog continuo con el programa `idle.jog`, y las correcciones que salieron de ahí (`DO` de a uno, `SetR`, estados de `TASK`, aceleración suave). |
 | 9 | Interfaz a pantalla completa con panel del robot, ficha `/robot` con límites por articulación, y reorganización del código en paquetes chicos (PR #2). |
-| 10 | Instalador de Windows (PyInstaller + Inno Setup) y GitHub Actions: pruebas en cada push e instalador publicado en Releases. |
+| 10 | Instalador de Windows (PyInstaller + Inno Setup) y GitHub Actions: pruebas en cada push e instalador publicado en Releases. Comando `aceidle` en el `PATH` y `/actualizar` desde la consola. |
 
 El historial completo está en `git log`.

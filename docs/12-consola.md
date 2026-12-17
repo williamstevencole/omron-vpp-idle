@@ -4,7 +4,7 @@ Consola interactiva para escribir V+ directamente, al estilo del intérprete de 
 
 ## Arrancar
 
-Con el [instalador](16-instalador.md), desde cualquier terminal: `aceidle` (acepta los mismos argumentos de abajo). Desde el código fuente:
+Con el [instalador](16-instalador.md), desde cualquier terminal: `aceidle` (acepta los mismos argumentos de abajo). La versión instalada avisa al arrancar si hay una versión nueva, y se actualiza con `/actualizar` ([cómo funciona](16-instalador.md#actualizar-desde-la-consola-actualizar)). Desde el código fuente:
 
 ```powershell
 .\.venv\Scripts\vplus-idle.exe                 # simulador local (no necesita ACE)
