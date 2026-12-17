@@ -41,7 +41,7 @@ La herramienta principal es la consola **V+ IDLE** ([Consola](12-consola.md)):
 |---|---|
 | PowerShell | `.\.venv\Scripts\vplus-idle.exe` (agrega `--ace` para conectarte al emulador al arrancar) |
 | Bash | `.venv/Scripts/vplus-idle.exe` |
-| Cualquiera, con el venv activado | `vplus-idle` o `python -m vplus_idle` |
+| Cualquiera, con el venv activado | `aceidle`, `vplus-idle` o `python -m vplus_idle` (`--version` dice la versión) |
 
 El CLI de puntos guardados se corre igual con `robot-cli` o `python -m robot_cli` ([Uso del CLI](05-cli.md)).
 

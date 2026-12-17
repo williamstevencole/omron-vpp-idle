@@ -21,6 +21,7 @@ empaquetado = ["pyinstaller>=6.10"]   # ejecutable e instalador (empaquetado/con
 
 [project.scripts]
 vplus-idle = "vplus_idle.__main__:main"
+aceidle = "vplus_idle.__main__:main"      # el mismo, con el nombre corto del instalador
 robot-cli = "robot_cli.__main__:main"
 
 [tool.setuptools.packages.find]

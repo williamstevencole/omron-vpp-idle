@@ -4,6 +4,8 @@ Consola interactiva para escribir V+ directamente, al estilo del intérprete de 
 
 ## Arrancar
 
+Con el [instalador](16-instalador.md), desde cualquier terminal: `aceidle` (acepta los mismos argumentos de abajo). Desde el código fuente:
+
 ```powershell
 .\.venv\Scripts\vplus-idle.exe                 # simulador local (no necesita ACE)
 .\.venv\Scripts\vplus-idle.exe --ace           # conecta al emulador de ACE al arrancar

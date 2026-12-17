@@ -22,13 +22,15 @@ La primera parte es para **quien lo instala**; la segunda, para **quien arma una
 1. Descargar `VPlusIDLE-Setup-<versión>.exe` de la página **Releases** del repositorio en GitHub.
 2. Abrirlo. Windows puede mostrar **"Windows protegió su PC"** (SmartScreen), porque el instalador no está firmado: **Más información → Ejecutar de todas formas**.
 3. Si ACE no está instalado, el instalador lo avisa y pregunta si seguir igual.
-4. Elegir si se quiere un acceso directo en el escritorio y terminar.
+4. Dejar marcada **"Agregar el comando aceidle a la terminal (PATH)"** (viene marcada) y elegir si se quiere un acceso directo en el escritorio.
+5. Terminar. Desde ahí, en **cualquier terminal nueva**, se abre con `aceidle`.
 
 ### Qué instala
 
 | Dónde | Qué |
 |---|---|
-| `%LOCALAPPDATA%\Programs\V+ IDLE\` | La consola (`vplus-idle.exe`), sus librerías (`_internal\`) y los ejemplos (`ejemplos\ejemplo.v2`, `ejemplos\prueba_real.v2`). |
+| `%LOCALAPPDATA%\Programs\V+ IDLE\` | La consola (`aceidle.exe` y `vplus-idle.exe`, son el mismo programa), sus librerías (`_internal\`) y los ejemplos (`ejemplos\ejemplo.v2`, `ejemplos\prueba_real.v2`). |
+| `PATH` del usuario | Esa carpeta, para que `aceidle` funcione en cualquier terminal (si se dejó marcada la opción). Con una instalación para todos los usuarios va al `PATH` del sistema. |
 | Menú Inicio → **V+ IDLE** | Abre la consola en modo simulador. |
 | Menú Inicio → **V+ IDLE - emulador de ACE** | Abre la consola y se conecta al emulador (igual que `--ace`). |
 | Escritorio (opcional) | Lo mismo que el primero. |
@@ -51,16 +53,22 @@ Desde el acceso directo, la carpeta de trabajo es la del programa: `/cargar ejem
 ### Actualizar y desinstalar
 
 - **Actualizar:** instalar la versión nueva encima; reemplaza la anterior.
-- **Desinstalar:** Configuración → Aplicaciones → **V+ IDLE** → Desinstalar. Borra la carpeta del programa y los accesos directos; el historial y el registro quedan.
+- **Desinstalar:** Configuración → Aplicaciones → **V+ IDLE** → Desinstalar. Borra la carpeta del programa y los accesos directos y la quita del `PATH`; el historial y el registro quedan.
 
-### Desde la terminal
+### Desde la terminal: `aceidle`
 
-La consola instalada acepta los mismos argumentos que en el desarrollo:
+Como con un compilador, el instalador agrega la carpeta del programa al `PATH`. En una terminal **abierta después de instalar** (PowerShell, cmd, Windows Terminal):
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\V+ IDLE\vplus-idle.exe" --ace          # emulador de ACE
-& "$env:LOCALAPPDATA\Programs\V+ IDLE\vplus-idle.exe" --real 192.168.0.10
+aceidle                      # simulador
+aceidle --ace                # conecta al emulador de ACE al arrancar
+aceidle --ace 1020           # con un port offset fijo
+aceidle --real 192.168.0.10  # robot real (pide confirmar)
+aceidle --version            # V+ IDLE 0.2.0
+aceidle --help
 ```
+
+`vplus-idle` funciona igual. Si `aceidle` no se reconoce: cerrar y abrir la terminal (las que ya estaban abiertas no ven el `PATH` nuevo), o revisar que la opción del `PATH` haya quedado marcada al instalar.
 
 ## Armar una versión nueva
 
@@ -132,7 +140,8 @@ También se puede lanzar a mano desde la pestaña **Actions → Instalador → R
 | PyInstaller con pythonnet | El ejecutable carga `Ace.Communication.dll` desde la instalación de ACE **(probado)**: `/conectar emulador 1020` sin el emulador online devuelve el error de conexión de Windows, que viene de dentro de la DLL. |
 | Instalación silenciosa en una carpeta temporal | Copia la app y los ejemplos y crea los dos accesos directos, apuntando a Windows Terminal **(probado)**. |
 | La app instalada | Carga `ejemplos/ejemplo.v2` y corre V+ en el simulador **(probado)**. |
-| Desinstalación | Borra la carpeta y los accesos directos **(probado)**. |
+| `aceidle` en el `PATH` | Después de instalar, `aceidle --version` responde desde una terminal nueva **(probado)**. |
+| Desinstalación | Borra la carpeta y los accesos directos, y deja el `PATH` del usuario exactamente como estaba **(probado)**. |
 | Conexión al emulador o a un robot desde la app instalada | Pendiente: hay que probarla con el emulador online o con el robot. |
 | GitHub Actions | Pendiente: corre la primera vez que se suba un tag `v*` o se lance a mano. |
 
@@ -142,6 +151,7 @@ También se puede lanzar a mano desde la pestaña **Actions → Instalador → R
 |---|---|
 | "Windows protegió su PC" al abrir el instalador | No está firmado con un certificado de código. **Más información → Ejecutar de todas formas.** Firmarlo requiere comprar un certificado. |
 | Un antivirus marca el ejecutable | Pasa a veces con programas armados con PyInstaller. El modo carpeta lo reduce; si pasa, agregar una excepción para la carpeta del programa. |
+| `aceidle` no se reconoce como comando | La terminal se abrió antes de instalar: cerrarla y abrir otra. Si sigue, reinstalar con la opción del `PATH` marcada. |
 | `/conectar` dice que no encuentra ACE | ACE no está instalado o está en otra carpeta: definir `ACE_BIN` con la carpeta `bin` de ACE. |
 | Los caracteres de Cubo se ven como `?` o cuadros | La consola clásica con una fuente sin esos caracteres. Usar Windows Terminal (los accesos directos lo usan si está instalado). |
 | `construir.ps1`: "No encontré Inno Setup 6" | Instalarlo con `winget install JRSoftware.InnoSetup --scope user`, o indicar la ruta de `ISCC.exe` en la variable `ISCC`. |

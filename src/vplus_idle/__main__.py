@@ -1,12 +1,14 @@
-"""Punto de entrada:  python -m vplus_idle  [--ace [OFFSET] | --real [IP]]"""
+"""Punto de entrada:  aceidle (o vplus-idle, o python -m vplus_idle)  [--ace [OFFSET] | --real [IP]]"""
 
 import argparse
 
+from . import __version__
 from .consola import IDLE
 
 
 def main():
-    p = argparse.ArgumentParser(prog="vplus-idle", description="Consola interactiva para Omron V+ / eV+")
+    p = argparse.ArgumentParser(prog="aceidle", description="Consola interactiva para Omron V+ / eV+ (V+ IDLE)")
+    p.add_argument("--version", action="version", version=f"V+ IDLE {__version__}")
     modo = p.add_mutually_exclusive_group()
     modo.add_argument("--ace", nargs="?", const="", metavar="OFFSET",
                       help="conectar al emulador de ACE al arrancar (detecta el offset si no se da)")

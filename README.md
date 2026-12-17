@@ -25,7 +25,7 @@ Python carga con **pythonnet** la librería .NET que trae ACE y, con ella, manda
 
 ## Instalar
 
-**Para usar la consola:** descargar `VPlusIDLE-Setup-<versión>.exe` de [Releases](https://github.com/williamstevencole/omron-vpp-idle/releases) e instalarlo. No necesita Python ni permisos de administrador; ACE 4.8 se instala aparte (sin ACE funciona el simulador). Ver [Instalador de Windows](docs/16-instalador.md).
+**Para usar la consola:** descargar `VPlusIDLE-Setup-<versión>.exe` de [Releases](https://github.com/williamstevencole/omron-vpp-idle/releases) e instalarlo. Después se abre desde cualquier terminal con **`aceidle`** (queda en el `PATH`, como un compilador). No necesita Python ni permisos de administrador; ACE 4.8 se instala aparte (sin ACE funciona el simulador). Ver [Instalador de Windows](docs/16-instalador.md).
 
 **Para desarrollar:**
 

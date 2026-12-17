@@ -8,6 +8,9 @@
 
 #define AppName "V+ IDLE"
 #define AppExe "vplus-idle.exe"
+; El comando para la terminal (como un compilador): la carpeta del programa se agrega
+; al PATH y ahí queda una copia del ejecutable con este nombre.
+#define AppComando "aceidle"
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
@@ -35,16 +38,22 @@ UninstallDisplayName={#AppName}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+; Avisa a Windows que cambió el PATH (las terminales que se abran después lo ven)
+ChangesEnvironment=yes
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Tasks]
+Name: "path"; Description: "Agregar el comando {#AppComando} a la terminal (PATH)"
 Name: "escritorio"; Description: "Crear un acceso directo en el escritorio"; Flags: unchecked
 
 [Files]
 Source: "..\dist\vplus-idle\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "..\ejemplos\*.v2"; DestDir: "{app}\ejemplos"; Flags: ignoreversion
+; El mismo ejecutable con el nombre del comando: busca _internal\ en su carpeta, así que
+; una copia funciona igual (vplus-idle también queda en el PATH).
+Source: "..\dist\vplus-idle\{#AppExe}"; DestDir: "{app}"; DestName: "{#AppComando}.exe"; Flags: ignoreversion
 
 [Icons]
 ; Con Windows Terminal (si está instalado) la consola se ve mejor: colores y Unicode completos.
@@ -86,6 +95,71 @@ begin
               ExpandConstant('{app}\{#AppExe}') + '" ' + Param
   else
     Result := Param;
+end;
+
+{ --- PATH: el del usuario, o el del sistema si se instaló para todos --------- }
+function RaizPath: Integer;
+begin
+  if IsAdminInstallMode then Result := HKEY_LOCAL_MACHINE else Result := HKEY_CURRENT_USER;
+end;
+
+function ClavePath: String;
+begin
+  if IsAdminInstallMode then
+    Result := 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment'
+  else
+    Result := 'Environment';
+end;
+
+function EnElPath(Path, Carpeta: String): Boolean;
+begin
+  Result := Pos(';' + Uppercase(Carpeta) + ';', ';' + Uppercase(Path) + ';') > 0;
+end;
+
+procedure AgregarAlPath;
+var
+  Path, Carpeta: String;
+begin
+  Carpeta := ExpandConstant('{app}');
+  if not RegQueryStringValue(RaizPath, ClavePath, 'Path', Path) then
+    Path := '';
+  if EnElPath(Path, Carpeta) then
+    Exit;
+  if (Path <> '') and (Path[Length(Path)] <> ';') then
+    Path := Path + ';';
+  RegWriteExpandStringValue(RaizPath, ClavePath, 'Path', Path + Carpeta);
+end;
+
+procedure QuitarDelPath;
+var
+  Path, Carpeta: String;
+begin
+  Carpeta := ExpandConstant('{app}');
+  if not RegQueryStringValue(RaizPath, ClavePath, 'Path', Path) then
+    Exit;
+  if not EnElPath(Path, Carpeta) then
+    Exit;
+  Path := ';' + Path + ';';
+  StringChangeEx(Path, ';' + Carpeta + ';', ';', True);
+  while Pos(';;', Path) > 0 do
+    StringChangeEx(Path, ';;', ';', True);
+  if (Length(Path) > 0) and (Path[1] = ';') then
+    Delete(Path, 1, 1);
+  if (Length(Path) > 0) and (Path[Length(Path)] = ';') then
+    Delete(Path, Length(Path), 1);
+  RegWriteExpandStringValue(RaizPath, ClavePath, 'Path', Path);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if (CurStep = ssPostInstall) and WizardIsTaskSelected('path') then
+    AgregarAlPath;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    QuitarDelPath;
 end;
 
 function AceInstalado: Boolean;
