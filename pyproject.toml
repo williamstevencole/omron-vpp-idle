@@ -17,6 +17,7 @@ dependencies = [
 [project.optional-dependencies]
 ace = ["pythonnet>=3.0"]   # conexion con ACE (solo Windows con ACE instalado)
 dev = ["pytest>=8"]
+empaquetado = ["pyinstaller>=6.10"]   # ejecutable e instalador (empaquetado/construir.ps1)
 
 [project.scripts]
 vplus-idle = "vplus_idle.__main__:main"

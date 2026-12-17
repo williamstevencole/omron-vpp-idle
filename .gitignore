@@ -7,4 +7,5 @@ points_*.json
 # Empaquetado y pruebas
 *.egg-info/
 build/
+dist/
 .pytest_cache/

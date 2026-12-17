@@ -1,0 +1,109 @@
+﻿; Instalador de V+ IDLE (Inno Setup 6). Lo arma empaquetado\construir.ps1:
+;
+;   ISCC.exe /DAppVersion=0.2.0 empaquetado\instalador.iss
+;
+; Antes hay que armar dist\vplus-idle con PyInstaller (vplus-idle.spec).
+; No instala ACE: la DLL de Omron (Ace.Communication.dll) viene con ACE 4.8 y no se
+; puede redistribuir. Sin ACE la consola funciona en modo simulador.
+
+#define AppName "V+ IDLE"
+#define AppExe "vplus-idle.exe"
+#ifndef AppVersion
+  #define AppVersion "0.0.0"
+#endif
+
+[Setup]
+AppId={{6F1C3A52-9D4E-4B7A-8C21-5E0A7D3B9F14}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppVerName={#AppName} {#AppVersion}
+AppPublisher=Proyecto omron-vpp-idle
+AppComments=Consola interactiva para robots Omron eV+
+; Por usuario: no pide permisos de administrador (sirve en las PCs del laboratorio).
+; Queda en %LOCALAPPDATA%\Programs\V+ IDLE. Quien tenga permisos puede elegir "para todos".
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+DefaultDirName={autopf}\{#AppName}
+DisableProgramGroupPage=yes
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+OutputDir=..\dist
+OutputBaseFilename=VPlusIDLE-Setup-{#AppVersion}
+SetupIconFile=vplus-idle.ico
+UninstallDisplayIcon={app}\{#AppExe}
+UninstallDisplayName={#AppName}
+Compression=lzma2/max
+SolidCompression=yes
+WizardStyle=modern
+
+[Languages]
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
+
+[Tasks]
+Name: "escritorio"; Description: "Crear un acceso directo en el escritorio"; Flags: unchecked
+
+[Files]
+Source: "..\dist\vplus-idle\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\ejemplos\*.v2"; DestDir: "{app}\ejemplos"; Flags: ignoreversion
+
+[Icons]
+; Con Windows Terminal (si está instalado) la consola se ve mejor: colores y Unicode completos.
+Name: "{autoprograms}\{#AppName}"; Filename: "{code:Lanzador}"; Parameters: "{code:Argumentos|}"; \
+  WorkingDir: "{app}"; IconFilename: "{app}\{#AppExe}"; Comment: "Consola V+ (simulador)"
+Name: "{autoprograms}\{#AppName} - emulador de ACE"; Filename: "{code:Lanzador}"; \
+  Parameters: "{code:Argumentos|--ace}"; WorkingDir: "{app}"; IconFilename: "{app}\{#AppExe}"; \
+  Comment: "Abre la consola y se conecta al emulador de ACE"
+Name: "{autodesktop}\{#AppName}"; Filename: "{code:Lanzador}"; Parameters: "{code:Argumentos|}"; \
+  WorkingDir: "{app}"; IconFilename: "{app}\{#AppExe}"; Tasks: escritorio
+
+[Run]
+Filename: "{code:Lanzador}"; Parameters: "{code:Argumentos|}"; WorkingDir: "{app}"; \
+  Description: "Abrir {#AppName}"; Flags: postinstall nowait skipifsilent
+
+[Code]
+const
+  DllAce = 'OMRON\ACE 4.8\bin\Modules\Ace\Ace.Communication.dll';
+
+function WindowsTerminal: String;
+begin
+  Result := ExpandConstant('{localappdata}\Microsoft\WindowsApps\wt.exe');
+  if not FileExists(Result) then
+    Result := '';
+end;
+
+{ Qué abre el acceso directo: Windows Terminal con la consola adentro, o la consola sola. }
+function Lanzador(Param: String): String;
+begin
+  Result := WindowsTerminal;
+  if Result = '' then
+    Result := ExpandConstant('{app}\{#AppExe}');
+end;
+
+function Argumentos(Param: String): String;
+begin
+  if WindowsTerminal <> '' then
+    Result := '--title "{#AppName}" -d "' + ExpandConstant('{app}') + '" "' +
+              ExpandConstant('{app}\{#AppExe}') + '" ' + Param
+  else
+    Result := Param;
+end;
+
+function AceInstalado: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{commonpf64}\') + DllAce) or
+            FileExists(ExpandConstant('{commonpf32}\') + DllAce);
+end;
+
+{ ACE no es obligatorio (el simulador funciona sin él), pero sin ACE no se puede
+  conectar al emulador ni a un robot: se avisa antes de instalar. }
+function InitializeSetup: Boolean;
+begin
+  Result := True;
+  if not AceInstalado then
+    Result := MsgBox('No encontré Omron ACE 4.8 en esta PC.' + #13#10#13#10 +
+      'V+ IDLE va a funcionar en modo simulador, pero para conectarse al emulador ' +
+      'de ACE o a un robot real hace falta instalar ACE 4.8.' + #13#10 +
+      '(Si ACE está en otra carpeta, se puede indicar con la variable de entorno ACE_BIN.)' + #13#10#13#10 +
+      '¿Instalar V+ IDLE de todas formas?',
+      mbConfirmation, MB_YESNO) = IDYES;
+end;
