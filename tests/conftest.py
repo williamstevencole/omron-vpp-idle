@@ -97,6 +97,18 @@ class RobotFalso:
     def take_robot(self, timeout=5.0, kill_stopped=True):
         self.enviados.append("take_robot" if kill_stopped else "take_robot sin kill")
 
+    modo = "COMP mode"   # "Power wait": sin alta potencia, no se puede tomar el robot
+
+    def comp_mode(self):
+        return "COMP" in self.modo
+
+    def _modo_robot(self):
+        return self.modo
+
+    def enable_power_and_wait(self, timeout=30.0):
+        self.enviados.append("enable_power")
+        self.modo = "COMP mode"
+
     def task0_program(self):
         return self.tarea0
 

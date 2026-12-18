@@ -282,6 +282,18 @@ class BackendAce(LecturaAce, JogAce, BackendBase):
         """(estado, programa) de lo que ocupa la tarea 0, o None."""
         return self.robot.task0_program()
 
+    def en_modo_comp(self):
+        """Si se puede tomar el robot: con alta potencia y el pendant en COMP."""
+        return self.robot.comp_mode()
+
+    def modo_robot(self):
+        """Lo que dice STATUS del robot: "COMP mode", "Power wait"..."""
+        return self.robot._modo_robot()
+
+    def encender_alta_potencia(self):
+        """ENABLE POWER y espera el modo COMP (VPlusError con el motivo si no llega)."""
+        self.robot.enable_power_and_wait()
+
     def tomar_robot(self, descartar_detenido=True):
         """ATTACH en la tarea 0; con descartar_detenido, antes saca un programa detenido (KILL 0)."""
         self.robot.take_robot(kill_stopped=descartar_detenido)

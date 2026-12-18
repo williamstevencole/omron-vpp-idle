@@ -118,6 +118,31 @@ class AceRobot:
             raise VPlusError("No pude tomar el robot: lo tiene otro programa (en ACE o en otra consola). "
                              "Revisa con STATUS y detenlo.") from None
 
+    def comp_mode(self):
+        """True si el sistema esta en modo COMP (con alta potencia y sin el pendant en
+        manual): sin eso ATTACH se queda esperando. Si no se puede leer, True."""
+        modo = self._modo_robot()
+        return not modo or "COMP" in modo.upper()
+
+    def enable_power_and_wait(self, timeout=30.0):
+        """ENABLE POWER y espera el modo COMP. Mientras tanto el controlador puede pedir
+        que se pulse un boton (STATE(1) = 10 panel frontal, 11 COMP/PWR del pendant)."""
+        self.command("enable power")
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            if self.comp_mode():
+                return
+            time.sleep(0.3)
+        estado = int(self.eval("state(1)"))
+        motivo = {1: "error fatal: no se puede encender la potencia",
+                  2: "sigue esperando que se encienda (¿paro de emergencia presionado?)",
+                  4: "el pendant está en modo manual",
+                  8: "el robot no está calibrado",
+                  10: "falta pulsar el botón de alta potencia del panel frontal",
+                  11: "falta pulsar COMP/PWR en el pendant"}.get(estado, f"STATE(1) = {estado}")
+        raise VPlusError(f"La alta potencia no se encendió en {timeout:g} s: {motivo}. "
+                         f"STATUS: {self._modo_robot() or '?'}")
+
     def _modo_robot(self):
         """Lo que dice STATUS en la linea ROBOT: ("COMP mode", "Power wait"...), o ""."""
         try:
