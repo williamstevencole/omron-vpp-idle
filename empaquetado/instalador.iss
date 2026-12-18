@@ -3,7 +3,7 @@
 ;   ISCC.exe /DAppVersion=0.2.0 empaquetado\instalador.iss
 ;
 ; Antes hay que armar dist\vplus-idle con PyInstaller (vplus-idle.spec).
-; No instala ACE: la DLL de Omron (Ace.Communication.dll) viene con ACE 4.8 y no se
+; No instala ACE: la DLL de Omron (Ace.Communication.dll) viene con Omron ACE y no se
 ; puede redistribuir. Sin ACE la consola funciona en modo simulador.
 
 #define AppName "V+ IDLE"
@@ -77,7 +77,7 @@ Filename: "{code:Lanzador}"; Parameters: "{code:Argumentos|}"; WorkingDir: "{app
 
 [Code]
 const
-  DllAce = 'OMRON\ACE 4.8\bin\Modules\Ace\Ace.Communication.dll';
+  DllAceRelativa = 'bin\Modules\Ace\Ace.Communication.dll';
 
 function WindowsTerminal: String;
 begin
@@ -174,10 +174,34 @@ begin
     QuitarDelPath;
 end;
 
+function AceEnProgramFiles(ProgramFiles: String): Boolean;
+var
+  FindRec: TFindRec;
+  Omron: String;
+begin
+  Result := False;
+  Omron := AddBackslash(ProgramFiles) + 'OMRON';
+  if not FindFirst(Omron + '\ACE*', FindRec) then
+    Exit;
+  try
+    repeat
+      if ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and
+         (FindRec.Name <> '.') and (FindRec.Name <> '..') and
+         FileExists(Omron + '\' + FindRec.Name + '\' + DllAceRelativa) then
+      begin
+        Result := True;
+        Exit;
+      end;
+    until not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+end;
+
 function AceInstalado: Boolean;
 begin
-  Result := FileExists(ExpandConstant('{commonpf64}\') + DllAce) or
-            FileExists(ExpandConstant('{commonpf32}\') + DllAce);
+  Result := AceEnProgramFiles(ExpandConstant('{commonpf64}')) or
+            AceEnProgramFiles(ExpandConstant('{commonpf32}'));
 end;
 
 { ACE no es obligatorio (el simulador funciona sin él), pero sin ACE no se puede
@@ -186,9 +210,9 @@ function InitializeSetup: Boolean;
 begin
   Result := True;
   if not AceInstalado then
-    Result := MsgBox('No encontré Omron ACE 4.8 en esta PC.' + #13#10#13#10 +
+    Result := MsgBox('No encontré Omron ACE en esta PC.' + #13#10#13#10 +
       'V+ IDLE va a funcionar en modo simulador, pero para conectarse al emulador ' +
-      'de ACE o a un robot real hace falta instalar ACE 4.8.' + #13#10 +
+      'de ACE o a un robot real hace falta instalar Omron ACE (4.7 o superior).' + #13#10 +
       '(Si ACE está en otra carpeta, se puede indicar con la variable de entorno ACE_BIN.)' + #13#10#13#10 +
       '¿Instalar V+ IDLE de todas formas?',
       mbConfirmation, MB_YESNO) = IDYES;

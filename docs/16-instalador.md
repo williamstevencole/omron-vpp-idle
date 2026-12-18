@@ -11,11 +11,11 @@ La primera parte es para **quien lo instala**; la segunda, para **quien arma una
 | Requisito | Notas |
 |---|---|
 | **Windows 10 u 11 de 64 bits** | |
-| **Omron ACE 4.8** | **No viene en el instalador** (ver abajo). Sin ACE la consola funciona en **modo simulador**; para conectarse al emulador o a un robot real hace falta ACE instalado. |
+| **Omron ACE** | **No viene en el instalador** (ver abajo). Sin ACE la consola funciona en **modo simulador**; para conectarse al emulador o a un robot real hace falta Omron ACE (4.7 o superior) instalado. |
 | Permisos de administrador | **No hacen falta**: se instala para el usuario. |
 | Python, pip, internet | **No hacen falta.** |
 
-**Por qué no trae ACE:** la conexión usa `Ace.Communication.dll`, que es software de Omron y viene con ACE 4.8. No se puede redistribuir, y además tiene que coincidir con el ACE de la PC. La consola la carga desde `C:\Program Files\OMRON\ACE 4.8\bin`; si ACE está en otra carpeta, se indica con la variable de entorno `ACE_BIN` (la carpeta `bin` de ACE).
+**Por qué no trae ACE:** la conexión usa `Ace.Communication.dll`, que es software de Omron y viene con ACE. No se puede redistribuir, y además tiene que coincidir con el ACE de la PC. La consola busca la DLL en las instalaciones de ACE bajo `C:\Program Files\OMRON\ACE *\bin` (y Program Files (x86)); si ACE está en otra carpeta, se indica con la variable de entorno `ACE_BIN` (la carpeta `bin` de ACE).
 
 ### Pasos
 
@@ -194,6 +194,6 @@ También se puede lanzar a mano desde la pestaña **Actions → Instalador → R
 | `aceidle` no se reconoce como comando | La terminal se abrió antes de instalar: cerrarla y abrir otra. Si sigue, reinstalar con la opción del `PATH` marcada. |
 | `/actualizar`: "No pude consultar GitHub" | Sin internet, un proxy que bloquea `api.github.com`, o todavía no hay ningún release publicado. Se puede bajar el instalador a mano desde Releases. |
 | `/actualizar`: "no trae la huella" | El release se publicó sin el `.sha256`. Subirlo al release (lo genera `construir.ps1`). |
-| `/conectar` dice que no encuentra ACE | ACE no está instalado o está en otra carpeta: definir `ACE_BIN` con la carpeta `bin` de ACE. |
+| `/conectar` dice que no encuentra ACE | ACE no está instalado o está en otra carpeta: instálalo o define `ACE_BIN` con la carpeta `bin` de ACE. |
 | Los caracteres de Cubo se ven como `?` o cuadros | La consola clásica con una fuente sin esos caracteres. Usar Windows Terminal (los accesos directos lo usan si está instalado). |
 | `construir.ps1`: "No encontré Inno Setup 6" | Instalarlo con `winget install JRSoftware.InnoSetup --scope user`, o indicar la ruta de `ISCC.exe` en la variable `ISCC`. |
