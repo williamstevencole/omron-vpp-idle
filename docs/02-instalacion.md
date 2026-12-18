@@ -12,7 +12,7 @@ Hay dos formas:
 | **Windows** | La DLL de ACE es .NET Framework, que solo existe en Windows. |
 | **Omron ACE 4.8** instalado | Se usa `C:\Program Files\OMRON\ACE 4.8\bin\Modules\Ace\Ace.Communication.dll`. Con otra versión o ruta, define la variable de entorno `ACE_BIN` con la carpeta `bin` de ACE. |
 | **.NET Framework 4.6.1 o superior** | Lo instala ACE. |
-| **Python 3** | 3.10 o superior, de 64 bits. Se probó con 3.12 y 3.15. |
+| **Python 3** | 3.10 o superior, de 64 bits. Se probó con 3.12 en GitHub Actions y 3.14 en local. |
 | **pythonnet** | Se instala con `requirements.txt` (extra `[ace]` del paquete). |
 
 ACE solo tiene que estar **abierto** para usar el emulador, porque es ACE quien lo arranca. Con un robot real basta con que esté **instalado**, por la DLL.
@@ -81,7 +81,7 @@ Debe imprimir la posición inicial y llevar el robot a cuatro puntos (usa el off
 | `src/robot_cli/` | CLI interactivo con puntos guardados. Ver [Uso del CLI](05-cli.md). |
 | `src/vplus_idle/` | Consola V+ IDLE, la herramienta principal. Ver [Consola V+ IDLE](12-consola.md). |
 | `ejemplos/demo_move.py` | Prueba mínima: mueve el robot por cuatro puntos. |
-| `tests/` | Pruebas (`pytest`); no necesitan ACE. |
+| `tests/` | Pruebas (`pytest`); la mayoría no necesita ACE. |
 | `points_sim.json` / `points_real.json` | Puntos guardados desde el CLI. Se crean solos y no se suben al repo. |
 | `pyproject.toml` / `requirements.txt` | El paquete y sus dependencias. `requirements.txt` instala el proyecto en modo editable. |
 | `empaquetado/` | El instalador de Windows: PyInstaller, Inno Setup y el ícono. Ver [Instalador de Windows](16-instalador.md). |

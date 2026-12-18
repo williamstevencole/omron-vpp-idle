@@ -1,4 +1,4 @@
-# robotics2-robot-manipulator-cli
+# omron-vpp-idle — V+ IDLE
 
 Control de un robot manipulador Omron/Adept (controlador **eV+**) desde **Python**, tanto en el **emulador de Omron ACE** como en un **robot real**. La herramienta principal es **V+ IDLE**, una consola interactiva para escribir V+ en tiempo real, mover el robot, ver su posición en vivo y editar los programas del proyecto de ACE.
 
@@ -21,7 +21,7 @@ Python carga con **pythonnet** la librería .NET que trae ACE y, con ella, manda
 ## Requisitos
 
 - Windows con **Omron ACE 4.8** instalado. Para el emulador, ACE abierto con un proyecto en emulación online; para un robot real, basta con que esté instalado.
-- Python 3 (probado con 3.12 y 3.15).
+- Python 3.10 o superior, de 64 bits (probado con 3.12 en GitHub Actions y 3.14 en local).
 
 ## Instalar
 
@@ -63,6 +63,7 @@ V+ ❯ /correr pick          # lo corre en segundo plano: la consola queda libre
 V+ ❯ /robot                # qué robot es (modelo, controlador) y sus articulaciones
 V+ ❯ /estado               # potencia, velocidad y posición
 V+ ❯ /parar                # ABORT 0 (también Ctrl+C mientras algo corre)
+V+ ❯ /actualizar           # busca, descarga, verifica (SHA-256) e instala la versión nueva
 ```
 
 `/ayuda` muestra todos los comandos: `/conectar emulador`, `/conectar real <IP>`, `/desconectar`, `/alcance`, `/velocidad`, `/potencia`, `/panico`, ...
@@ -110,7 +111,7 @@ with AceRobot(port_offset=1020) as r:   # emulador (usa tu offset); robot real: 
 | [`src/vplus_idle/`](src/vplus_idle/) | Consola interactiva V+ IDLE (`vplus-idle`). |
 | [`src/robot_cli/`](src/robot_cli/) | CLI interactivo con puntos guardados (`robot-cli`). |
 | [`ejemplos/`](ejemplos/) | `demo_move.py` y un programa V+ de ejemplo. |
-| [`tests/`](tests/) | Pruebas con `pytest`; no necesitan ACE. |
+| [`tests/`](tests/) | Pruebas con `pytest`; la mayoría no necesitan ACE. |
 | [`empaquetado/`](empaquetado/) | Instalador de Windows (PyInstaller + Inno Setup). |
 | [`docs/`](docs/README.md) | Documentación completa. Organización del código: [Arquitectura](docs/13-arquitectura.md). |
 
@@ -138,8 +139,8 @@ with AceRobot(port_offset=1020) as r:   # emulador (usa tu offset); robot real: 
 ## Estado
 
 - ✅ Probado de punta a punta con el emulador de ACE 4.8 (robot i4-350L): conexión, movimientos, errores, programas y V+ Modules.
-- ✅ Probado con un **robot real** (Omron Viper): conexión, ficha del robot, jog por articulación (pasos y continuo) y movimientos.
-- ✅ 344 pruebas automáticas (`pytest`) que no necesitan ACE, también en GitHub Actions.
+- ✅ Probado con robots reales Omron **Viper** (6 ejes) y **SCARA**: conexión, ficha del robot, jog por articulación (pasos y continuo) y movimientos; en el SCARA también el editor V+ y la ejecución de programas.
+- ✅ 336 pruebas automáticas (`pytest`), también en GitHub Actions. La mayoría no necesita ACE; 8 pruebas de conexión real requieren ACE instalado y 1 de `/cargar` requiere una ruta sin espacios.
 - ✅ Instalador de Windows (`VPlusIDLE-Setup-<versión>.exe`) que no necesita Python, con `aceidle` en el `PATH` y actualizaciones desde la consola (`/actualizar`).
-- ⚠️ **No probado todavía con un robot real.** Lee [docs/04-robot-real.md](docs/04-robot-real.md) antes de intentarlo.
+- ⚠️ Queda pendiente probar la pinza neumática y corregir las pruebas que aún dependen del entorno. Lee [docs/04-robot-real.md](docs/04-robot-real.md) antes de operar el robot.
 - Resumen del avance para el informe: [docs/14-avance.md](docs/14-avance.md).

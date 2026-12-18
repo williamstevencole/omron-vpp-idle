@@ -4,7 +4,7 @@ Pendientes e ideas, ordenados por prioridad. El estado actual está en [Avance d
 
 ## 1. Validar
 
-- **Robot real.** Ya se probó con un Viper la conexión, `/robot` y el jog (pasos y continuo). Falta completar el [guion de prueba](15-prueba-robot-real.md): posiciones (`/puntos`, `/ir`), programas (`EXECUTE`, `/correr`) y la salida en vivo.
+- **Robots reales.** Ya se probaron con un Viper la conexión, `/robot` y el jog (pasos y continuo), y con un SCARA el jog, el editor V+ y la ejecución de programas. Falta completar el [guion de prueba](15-prueba-robot-real.md): posiciones (`/puntos`, `/ir`), `/correr` y la salida en vivo.
 - **Editor en una terminal real.** Solo se probó con un teclado simulado. Revisar que `Ctrl+S`, `Ctrl+Q` y `Ctrl+Z` lleguen en Windows Terminal y en PowerShell.
 - **`state(1)`.** El emulador devolvió 3 y luego 4; falta confirmar qué significa el 3 para mostrar bien la etiqueta en `/estado`.
 

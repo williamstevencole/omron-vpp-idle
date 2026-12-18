@@ -38,9 +38,9 @@ El proyecto tiene tres partes, en capas ([Arquitectura](13-arquitectura.md)):
 
 | Prueba | Resultado |
 |---|---|
-| **Pruebas automáticas** (`pytest`, 344 pruebas) | Todas pasan. Usan un robot falso y un enlace falso que imita las respuestas del controlador real (`-311`, `-318`, `-366`), así que no necesitan ACE y se pueden correr en cualquier PC. GitHub Actions las corre en cada push. |
+| **Pruebas automáticas** (`pytest`, 336 pruebas) | Usan un robot falso y un enlace falso que imita las respuestas del controlador real (`-311`, `-318`, `-366`), así que la mayoría no necesita ACE. En una PC sin ACE y con la ruta del proyecto en una carpeta con espacios: 326 pasan, 9 fallan y 2 se omiten. Los fallos son de entorno: 8 pruebas de conexión real asumen ACE instalado y 1 de `/cargar` usa una ruta con espacios. GitHub Actions las corre en cada push. |
 | **Emulador de ACE 4.8** con el robot i4-350L | Probado de punta a punta: conexión, detección del offset, lectura de posición, movimientos, errores de alcance, `EXECUTE`, listar y editar programas y módulos, recuperación del robot, modo real forzado contra el emulador. |
-| **Robot real** (Omron **Viper**, 6 ejes) | **Probado en parte:** conexión por IP, lectura de posición y articulaciones, jog en pasos (`DRIVE`, `MOVES`) y jog continuo por articulación. De ahí salieron varios hallazgos (abajo). Falta el resto del [guion de prueba](15-prueba-robot-real.md). |
+| **Robots reales** (Omron **Viper**, 6 ejes, y **SCARA**) | **Probado en parte:** conexión por IP, lectura de posición y articulaciones, ficha del robot y jog por articulación en pasos (`DRIVE`, `MOVES`) y continuo en el Viper; en el SCARA, además, jog, editor V+ y ejecución de programas. De ahí salieron varios hallazgos (abajo). Falta completar el resto del [guion de prueba](15-prueba-robot-real.md). |
 | **Instalador** | Armado e instalado en silencio en una carpeta temporal: la app instalada carga la DLL de ACE, corre el simulador y se desinstala sin dejar rastros. Falta probarlo en una PC sin Python y conectado al robot. |
 
 ## Hallazgos sobre el controlador
@@ -73,7 +73,7 @@ Comportamientos del controlador eV+ que no estaban claros en los manuales y se c
 
 ## Limitaciones conocidas
 
-- La prueba con hardware real es parcial (conexión y jog con un Viper).
+- La prueba con hardware real es parcial: conexión, lectura y jog con un Viper y un SCARA, y editor y ejecución de programas en el SCARA.
 - Lo que se guarda con `/programa` queda en la **memoria del controlador**. Para conservarlo en el proyecto hay que guardar el proyecto en ACE.
 - `/correr` usa la tarea 0: mientras corre un programa no se pueden mandar movimientos desde la consola.
 - El jog continuo carga el programa `idle.jog` (módulo `idle`) en la memoria del controlador; se puede borrar cuando ya no se use.

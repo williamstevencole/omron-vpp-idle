@@ -138,7 +138,7 @@ Con el robot real, `/jog` pide confirmar al entrar y no ofrece el nivel más alt
 
 Con el jog se enseñan posiciones: mover hasta el punto y guardarlo con `/aqui <nombre>`.
 
-> Con el Viper real funcionó el modo pasos. El modo continuo con `idle.jog` **todavía no se ha probado** en un controlador; en el simulador funciona.
+> Con el Viper real funcionaron el modo pasos y el modo continuo con `idle.jog`.
 
 ## Tiempo real
 
@@ -161,7 +161,7 @@ Con un robot real la consola es más cuidadosa que con el emulador:
 | `EXECUTE`, `/correr`, `/programa`, `/cargar` | Sin preguntar | Piden confirmar |
 | `/jog` | Continuo de 10 a 100 % de la velocidad del monitor; pasos de 1°, 5° y 15° (o 1, 10 y 50 mm) | Pide confirmar; las mismas velocidades (el monitor ya arranca en 10 %); pasos de 1° y 5° (o 1 y 10 mm) |
 
-> Probado con el robot falso de las pruebas y, en parte, con un **Viper real**: conexión, `/robot`, `/jog` (pasos y continuo) y movimientos. Ver [Robot real](04-robot-real.md).
+> Probado con el robot falso de las pruebas y, en parte, con robots reales **Viper** y **SCARA**: conexión, `/robot`, `/jog` (pasos y continuo) y movimientos; en el SCARA también el editor V+ y la ejecución de programas. Ver [Robot real](04-robot-real.md).
 
 ## Editor de programas
 

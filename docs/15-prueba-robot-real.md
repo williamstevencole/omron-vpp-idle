@@ -4,7 +4,7 @@ Lista paso a paso para probar **todas** las funciones de la consola con un robot
 
 Lleva esta hoja impresa o abierta y llena la columna **Resultado** de cada tabla.
 
-> Nada de esto se ha probado con hardware. Cuatro funciones tampoco se probaron en el emulador: el jog continuo, la tabla de `/puntos` (el formato de `LISTL`), `/correr` y la salida en vivo de `TYPE`. Si fallan, copia el texto exacto que salga en pantalla.
+> Ya se probaron con hardware real la conexión, la lectura de estado y la ficha del robot, el jog por articulación en un **Viper** (pasos y continuo) y, en un **SCARA**, el jog, el editor V+ y la ejecución de programas. Usa este guion para completar lo que falte y anota en la columna **Resultado** lo que vayas comprobando. En el emulador quedaron sin probar la tabla de `/puntos` (el formato de `LISTL`), `/correr` y la salida en vivo de `TYPE`. Si algo falla, copia el texto exacto que salga en pantalla.
 
 ## Antes de ir al laboratorio
 

@@ -1,6 +1,6 @@
 # 4. Robot real
 
-> **Estado:** todo el código se probó solo en el emulador. Con un robot real debería funcionar igual, porque se usa la misma DLL y el mismo protocolo que usa ACE. Aun así, **todavía no se probó con hardware**. Lo marcado como *(según el manual)* sale de la documentación de Omron.
+> **Estado:** probado de punta a punta en el emulador de ACE 4.8 (i4-350L) y, con hardware real, en un Omron **Viper** (6 ejes) y un **SCARA**: conexión, lectura de estado, `/robot` y jog por articulación (pasos y continuo); en el SCARA también el editor V+ y la ejecución de programas. Falta completar el resto del [guion de prueba](15-prueba-robot-real.md). Lo marcado como *(según el manual)* sale de la documentación de Omron.
 
 ## Seguridad primero
 
