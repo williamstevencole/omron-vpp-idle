@@ -1,7 +1,8 @@
 """Conexion minima a un controlador eV+ (o al emulador de Omron ACE) desde Python.
 
-Usa la DLL Ace.Communication.dll que viene con ACE 4.8 (via pythonnet / .NET Framework)
-para abrir un enlace ActiveV y mandar comandos de monitor V+ ("do move ...", "where", etc.).
+Usa la DLL Ace.Communication.dll que viene con Omron ACE (4.7, 4.8, ...)
+(via pythonnet / .NET Framework) para abrir un enlace ActiveV y mandar
+comandos de monitor V+ ("do move ...", "where", etc.).
 """
 import sys
 import threading

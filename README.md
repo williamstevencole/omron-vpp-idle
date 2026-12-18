@@ -20,12 +20,12 @@ Python carga con **pythonnet** la librería .NET que trae ACE y, con ella, manda
 
 ## Requisitos
 
-- Windows con **Omron ACE 4.8** instalado. Para el emulador, ACE abierto con un proyecto en emulación online; para un robot real, basta con que esté instalado.
+- Windows con **Omron ACE** instalado (4.7 o 4.8; se detecta la versión instalada). Para el emulador, ACE abierto con un proyecto en emulación online; para un robot real, basta con que esté instalado.
 - Python 3.10 o superior, de 64 bits (probado con 3.12 en GitHub Actions y 3.14 en local).
 
 ## Instalar
 
-**Para usar la consola:** descargar `VPlusIDLE-Setup-<versión>.exe` de [Releases](https://github.com/williamstevencole/omron-vpp-idle/releases) e instalarlo. Después se abre desde cualquier terminal con **`aceidle`** (queda en el `PATH`, como un compilador). No necesita Python ni permisos de administrador; ACE 4.8 se instala aparte (sin ACE funciona el simulador). Ver [Instalador de Windows](docs/16-instalador.md).
+**Para usar la consola:** descargar `VPlusIDLE-Setup-<versión>.exe` de [Releases](https://github.com/williamstevencole/omron-vpp-idle/releases) e instalarlo. Después se abre desde cualquier terminal con **`aceidle`** (queda en el `PATH`, como un compilador). No necesita Python ni permisos de administrador; ACE se instala aparte (sin ACE funciona el simulador). Ver [Instalador de Windows](docs/16-instalador.md).
 
 **Para desarrollar:**
 

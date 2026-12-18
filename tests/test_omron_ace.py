@@ -1,8 +1,11 @@
 """omron_ace: lo que no necesita la DLL (constantes de V+ y detección del emulador)."""
 
+import os
+
 import pytest
 
-from omron_ace.emulador import EstadoAce, analizar_procesos, leer_offset
+from omron_ace import emulador
+from omron_ace.emulador import EstadoAce, analizar_procesos, carpetas_bin_ace, leer_offset, resolver_ace
 from omron_ace.vplus import motivos_inrange
 
 
@@ -48,3 +51,39 @@ def test_motivos_inrange():
     assert motivos_inrange(0) == []
     assert motivos_inrange(2) == ["articulacion 2 en su limite"]
     assert motivos_inrange(16384 + 1) == ["articulacion 1 en su limite", "demasiado lejos"]
+
+
+def _ace_falso(base, version, con_dll=True):
+    bin_ace = base / "OMRON" / f"ACE {version}" / "bin"
+    carpeta = bin_ace / "Modules" / "Ace"
+    carpeta.mkdir(parents=True)
+    if con_dll:
+        (carpeta / "Ace.Communication.dll").write_bytes(b"")
+    return bin_ace
+
+
+def test_carpetas_bin_ace_ordena_por_version_numerica(tmp_path):
+    _ace_falso(tmp_path, "4.7")
+    _ace_falso(tmp_path, "4.10")
+    _ace_falso(tmp_path, "4.8")
+    rutas = carpetas_bin_ace([str(tmp_path)])
+    assert [os.path.basename(os.path.dirname(r)) for r in rutas] == ["ACE 4.10", "ACE 4.8", "ACE 4.7"]
+
+
+def test_resolver_ace_usa_la_version_mas_nueva_con_dll(tmp_path, monkeypatch):
+    _ace_falso(tmp_path, "4.7")
+    _ace_falso(tmp_path, "4.8", con_dll=False)
+    monkeypatch.delenv("ACE_BIN", raising=False)
+    monkeypatch.setattr(emulador, "carpetas_bin_ace", lambda: carpetas_bin_ace([str(tmp_path)]))
+    bin_ace, dll = resolver_ace()
+    assert bin_ace.endswith(os.path.join("ACE 4.7", "bin"))
+    assert dll.endswith(os.path.join("Modules", "Ace", "Ace.Communication.dll"))
+    assert os.path.exists(dll)
+
+
+def test_resolver_ace_respeta_ace_bin(tmp_path, monkeypatch):
+    forzada = tmp_path / "otra ruta" / "bin"
+    monkeypatch.setenv("ACE_BIN", str(forzada))
+    bin_ace, dll = resolver_ace()
+    assert bin_ace == str(forzada)
+    assert dll == str(forzada / "Modules" / "Ace" / "Ace.Communication.dll")

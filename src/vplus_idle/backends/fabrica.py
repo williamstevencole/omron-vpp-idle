@@ -40,7 +40,8 @@ def falta_ace() -> str:
         return ""
     return ("ACE no está instalado en esta PC (o está en otra ruta).\n"
             "La conexión usa su DLL de comunicación, aunque ACE no esté abierto.\n"
-            f"No encontré: {DLL_ACE}\nSi está en otra carpeta, define la variable ACE_BIN.")
+            f"No encontré: {DLL_ACE}\n"
+            "Instala Omron ACE o define ACE_BIN con la carpeta bin de ACE.")
 
 
 def buscar_emulador():

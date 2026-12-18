@@ -10,7 +10,7 @@ Hay dos formas:
 | Requisito | Notas |
 |---|---|
 | **Windows** | La DLL de ACE es .NET Framework, que solo existe en Windows. |
-| **Omron ACE 4.8** instalado | Se usa `C:\Program Files\OMRON\ACE 4.8\bin\Modules\Ace\Ace.Communication.dll`. Con otra versión o ruta, define la variable de entorno `ACE_BIN` con la carpeta `bin` de ACE. |
+| **Omron ACE instalado (4.7 o 4.8)** | Se busca `Ace.Communication.dll` en `C:\Program Files\OMRON\ACE *\bin` (y en Program Files (x86)), usando la versión más nueva que esté completa. Para otra ruta, define la variable de entorno `ACE_BIN` con la carpeta `bin` de ACE. |
 | **.NET Framework 4.6.1 o superior** | Lo instala ACE. |
 | **Python 3** | 3.10 o superior, de 64 bits. Se probó con 3.12 en GitHub Actions y 3.14 en local. |
 | **pythonnet** | Se instala con `requirements.txt` (extra `[ace]` del paquete). |

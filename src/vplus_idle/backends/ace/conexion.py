@@ -21,8 +21,8 @@ def _cargar_ace_robot():
     except Exception as e:  # noqa: BLE001 - la DLL de ACE lanza excepciones de .NET
         raise ConnectionError(
             f"No pude cargar Ace.Communication.dll ({e}).\n"
-            "¿Está instalado ACE 4.8? Si está en otra carpeta, define la variable ACE_BIN "
-            "con la ruta de su carpeta bin."
+            "¿Está instalado Omron ACE? Si está en otra carpeta, define la variable "
+            "ACE_BIN con la ruta de su carpeta bin."
         ) from e
     return ace_robot
 

@@ -22,7 +22,7 @@ No se está usando el venv, o falta instalar las dependencias:
 
 ### `FileNotFoundException` / no encuentra `Ace.Communication`
 
-ACE no está instalado en `C:\Program Files\OMRON\ACE 4.8`. Define la variable de entorno `ACE_BIN` con la carpeta `bin` de tu instalación.
+No se encontró `Ace.Communication.dll` en ninguna instalación de ACE (`C:\Program Files\OMRON\ACE *\bin`). Instala Omron ACE o define la variable de entorno `ACE_BIN` con la carpeta `bin` de tu instalación.
 
 ## Al conectar
 
