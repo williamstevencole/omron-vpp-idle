@@ -49,6 +49,13 @@ class EnlaceFalso:
                 self.ocupada0 -= 1
                 return 0, "4"
             return 0, str(self.estado.get(tarea, 0))
+        if t == "status":
+            estados = {0: "Not active", 1: "Program completed", 2: "Execution error",
+                       3: "Program aborted", 4: "Program Running"}
+            filas = [f"  {k}     {estados.get(v, 'Not active'):16} {self.programa[k] or 'none':16} "
+                     f"{self.programa[k] or '':16} 1      0    0.0" for k, v in self.estado.items()]
+            return 0, "ROBOT: COMP mode   Monitor speed: 10\n\nTASK    STATE            MAIN PROGRAM     " \
+                      "CURRENT PROGRAM  STEP   CYCLES  STACK\n" + "\n".join(filas)
         if t.startswith("listr error("):
             return 0, str(self.error.get(int(t[len("listr error("):-1]), 0))
         if t.startswith("do "):

@@ -98,6 +98,7 @@ class AceRobot:
         la tarea no esta ejecutando: un programa que corre no se toca. En un robot de
         produccion ese programa puede estar pausado a proposito: revisar antes con
         task0_program()."""
+        self._soltar_jog_abandonado()
         if kill_stopped:
             self._kill0()
         try:
@@ -107,6 +108,26 @@ class AceRobot:
             self._kill0()
             raise VPlusError("No pude tomar el robot: lo tiene otro programa (en ACE o en otra consola). "
                              "Revisa con STATUS y detenlo.") from None
+
+    def _soltar_jog_abandonado(self):
+        """Si quedo idle.jog de una sesion anterior (la consola se cerro o se cayo con
+        /jog abierto), sigue con el robot tomado y el ATTACH de la tarea 0 falla ("lo
+        tiene otro programa"). Visto con un SCARA real. Se termina por las buenas
+        (idle.jog.on = 0: frena, restablece ACCEL y suelta el robot) y se saca de la
+        tarea. Solo toca idle.jog: un programa del usuario no se toca."""
+        try:
+            en_tarea = programa_en_tarea(self.command("status"), jog.TAREA)
+        except VPlusError:
+            return
+        if not en_tarea or en_tarea[1].lower() != jog.PROGRAMA:
+            return
+        if self.task_running(jog.TAREA):
+            self.set_real("idle.jog.eje", 0)
+            self.set_real("idle.jog.on", 0)
+            t0 = time.time()
+            while self.task_running(jog.TAREA) and time.time() - t0 < 3.0:
+                time.sleep(0.05)
+        self._jog_clear(jog.TAREA)       # si no termino, ABORT; y KILL para vaciar la tarea
 
     def task0_program(self):
         """(estado, programa) de lo que hay en la pila de la tarea 0, o None si esta vacia."""
