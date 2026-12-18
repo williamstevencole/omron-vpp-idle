@@ -290,6 +290,14 @@ class BackendAce(LecturaAce, JogAce, BackendBase):
         """Lo que dice STATUS del robot: "COMP mode", "Power wait"..."""
         return self.robot._modo_robot()
 
+    def falta_calibrar(self):
+        """Con alta potencia pero sin calibrar (STATE(1) = 8): hay que CALIBRATE."""
+        return self.robot.robot_state() == 8
+
+    def calibrar(self):
+        """CALIBRATE y espera el modo COMP (VPlusError con el motivo si no llega)."""
+        self.robot.calibrate_and_wait()
+
     def encender_alta_potencia(self):
         """ENABLE POWER y espera el modo COMP (VPlusError con el motivo si no llega)."""
         self.robot.enable_power_and_wait()

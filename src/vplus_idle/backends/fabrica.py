@@ -63,15 +63,17 @@ def conectar_emulador(offset):
     return BackendAce("127.0.0.1", offset, real=False)
 
 
-def conectar_real(ip, offset=0, *, velocidad, sacar_de_tarea0, encender_potencia=None, esperar=_directo):
+def conectar_real(ip, offset=0, *, velocidad, sacar_de_tarea0, encender_potencia=None, calibrar=None,
+                  esperar=_directo):
     """Conecta al robot real en ip, lo toma y deja la velocidad del monitor en 'velocidad'.
 
     Se conecta sin tomar el robot para revisar antes la tarea 0: en un robot de
     producción puede haber un programa pausado a propósito. Si lo hay,
     sacar_de_tarea0(estado, programa) decide si se saca (KILL 0); si no, se cancela
     con VPlusError. Sin alta potencia (no está en modo COMP) el robot no se puede tomar:
-    encender_potencia(modo) decide si se enciende (ENABLE POWER). Si algo falla, cierra
-    la conexión antes de lanzar."""
+    encender_potencia(modo) decide si se enciende (ENABLE POWER) y, si después falta
+    calibrar, calibrar(modo) si se calibra (CALIBRATE). Si algo falla, cierra la
+    conexión antes de lanzar."""
     nuevo = esperar(f"Conectando a {ip}...", lambda: BackendAce(ip, offset, real=True, tomar=False))
     try:
         ocupada = nuevo.programa_en_tarea0()
@@ -81,13 +83,19 @@ def conectar_real(ip, offset=0, *, velocidad, sacar_de_tarea0, encender_potencia
             descartar = sacar_de_tarea0(estado, programa)
             if not descartar:
                 raise VPlusError(f"Conexión cancelada: {programa} sigue en la tarea 0.")
-        if not nuevo.en_modo_comp():
+        if not nuevo.en_modo_comp() and not nuevo.falta_calibrar():
             modo = nuevo.modo_robot()
             if not (encender_potencia and encender_potencia(modo)):
                 raise VPlusError(f"Conexión cancelada: el robot no tiene alta potencia ({modo}). "
                                  "Enciéndela y vuelve a conectar.")
             esperar("Encendiendo la alta potencia (si parpadea un botón en el robot o el pendant, púlsalo)...",
                     nuevo.encender_alta_potencia)
+        if not nuevo.en_modo_comp() and nuevo.falta_calibrar():
+            modo = nuevo.modo_robot()
+            if not (calibrar and calibrar(modo)):
+                raise VPlusError(f"Conexión cancelada: el robot no está calibrado ({modo}). "
+                                 "Calíbralo (CALIBRATE) y vuelve a conectar.")
+            esperar("Calibrando el robot...", nuevo.calibrar)
         esperar("Tomando el robot...", lambda: nuevo.tomar_robot(descartar_detenido=descartar))
         nuevo.poner_velocidad(velocidad)
     except Exception:

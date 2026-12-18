@@ -105,8 +105,16 @@ def _conectar_real(idle, args):
         return idle.confirmar("¿Encender la alta potencia?", "ENABLE POWER: los motores quedan energizados",
                               "cancelar la conexión")
 
+    def calibrar(modo):
+        idle.consola.print(f"[yellow]El robot tiene alta potencia pero no está calibrado (STATUS: "
+                           f"[bold]{modo}[/bold]). Sin calibrar no se puede tomar ni mover. ACE lo "
+                           "calibra solo al encender la potencia; aquí hay que pedirlo.[/]")
+        return idle.confirmar("¿Calibrar el robot?", "CALIBRATE: el robot puede moverse un poco; "
+                              "verifica que el área esté libre", "cancelar la conexión")
+
     nuevo = fabrica.conectar_real(ip, offset, velocidad=VELOCIDAD_REAL, sacar_de_tarea0=sacar_de_tarea0,
-                                  encender_potencia=encender_potencia, esperar=idle.con_espera)
+                                  encender_potencia=encender_potencia, calibrar=calibrar,
+                                  esperar=idle.con_espera)
     idle.cambiar_backend(nuevo, "real")
     idle.consola.print(idle.con_cubo(f"Conectado al ROBOT REAL en {nuevo.nombre} (velocidad {VELOCIDAD_REAL}%)\n"
                                      f"{nuevo.estado_corto()}", "listo", "bold green"))

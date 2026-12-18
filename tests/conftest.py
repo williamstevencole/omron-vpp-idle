@@ -105,6 +105,13 @@ class RobotFalso:
     def _modo_robot(self):
         return self.modo
 
+    def robot_state(self):
+        return 8 if self.modo == "Not calibrated" else (7 if "COMP" in self.modo else 2)
+
+    def calibrate_and_wait(self, timeout=90.0):
+        self.enviados.append("calibrate")
+        self.modo = "COMP mode"
+
     def enable_power_and_wait(self, timeout=30.0):
         self.enviados.append("enable_power")
         self.modo = "COMP mode"
