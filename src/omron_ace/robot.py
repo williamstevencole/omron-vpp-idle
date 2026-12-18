@@ -106,8 +106,27 @@ class AceRobot:
         except TimeoutError:
             self.command("abort 0")
             self._kill0()
+            # ATTACH tambien se queda esperando si el sistema no esta en modo COMP (sin alta
+            # potencia, o el pendant en manual): visto con un SCARA real ("Power wait").
+            modo = self._modo_robot()
+            if modo and "COMP" not in modo.upper():
+                raise VPlusError(
+                    f"No pude tomar el robot: el controlador no está en modo COMP (STATUS dice "
+                    f"«{modo}»), y así ATTACH se queda esperando. Enciende la alta potencia (botón "
+                    "del panel frontal o COMP/PWR en el pendant; el pendant en COMP, no en manual) "
+                    "y vuelve a conectar.") from None
             raise VPlusError("No pude tomar el robot: lo tiene otro programa (en ACE o en otra consola). "
                              "Revisa con STATUS y detenlo.") from None
+
+    def _modo_robot(self):
+        """Lo que dice STATUS en la linea ROBOT: ("COMP mode", "Power wait"...), o ""."""
+        try:
+            for linea in self.command("status").splitlines():
+                if linea.strip().upper().startswith("ROBOT:"):
+                    return linea.split(":", 1)[1].split("Monitor speed")[0].strip()
+        except VPlusError:
+            pass
+        return ""
 
     def _soltar_jog_abandonado(self):
         """Si quedo idle.jog de una sesion anterior (la consola se cerro o se cayo con
