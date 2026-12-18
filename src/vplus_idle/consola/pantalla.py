@@ -22,12 +22,15 @@ mientras el robot se mueve. Lo que ese hilo necesita del usuario (elegir, pregun
 abrir el jog o el editor en el área) está en dialogos.py.
 """
 
+import os
 import shutil
 import threading
 import time
 
 from prompt_toolkit.application import Application
 from prompt_toolkit.auto_suggest import AutoSuggestFromHistory
+from prompt_toolkit.completion import CompleteEvent
+from prompt_toolkit.buffer import CompletionState
 from prompt_toolkit.buffer import Buffer
 from prompt_toolkit.filters import Condition, has_completions
 from prompt_toolkit.key_binding import ConditionalKeyBindings, DynamicKeyBindings, KeyBindings, merge_key_bindings
@@ -62,6 +65,33 @@ def ancho_lateral(columnas):
     if columnas < ANCHO_MINIMO_LATERAL:
         return 0
     return max(LATERAL_MINIMO, int(columnas * LATERAL_PARTE))
+
+
+def completar_con_tab(buffer):
+    """Tab completa con lo que hay escrito AHORA. El completado mientras se escribe va
+    en segundo plano: si Tab llegaba antes de que terminara (escribiendo rápido), se
+    abría el menú sin completar nada. Una opción: la escribe. Varias: escribe la parte
+    que tienen en común y muestra el menú; si no tienen nada más en común, elige la
+    primera. Con el menú ya recorriéndose, Tab pasa a la siguiente."""
+    estado = buffer.complete_state
+    if estado and estado.complete_index is not None:
+        buffer.complete_next()
+        return
+    opciones = list(buffer.completer.get_completions(buffer.document, CompleteEvent(completion_requested=True)))
+    if not opciones:
+        return
+    if len(opciones) == 1:
+        buffer.apply_completion(opciones[0])
+        return
+    escrito = -opciones[0].start_position
+    comun = os.path.commonprefix([o.text for o in opciones])
+    if len(comun) > escrito and all(o.start_position == -escrito for o in opciones):
+        buffer.delete_before_cursor(escrito)
+        buffer.insert_text(comun)       # vuelve a abrir el menú con lo que queda
+        return
+    # El menú con estas opciones y la primera elegida (sin esperar al segundo plano)
+    buffer.complete_state = CompletionState(original_document=buffer.document, completions=opciones)
+    buffer.go_to_completion(0)
 
 
 class Pantalla(Dialogos):
@@ -100,12 +130,20 @@ class Pantalla(Dialogos):
                               AppendAutoSuggestion()],
         )
 
+        # Anchos exactos en cada VSplit: si una columna es flexible, prompt_toolkit reparte
+        # el ancho de a una columna por vez en cada dibujo (take_using_weights), y con la
+        # pantalla grande eso eran ~45 ms por tecla.
+        def ancho_contenido():
+            return max(1, self.ancho_izquierda() - MARGEN_IZQ - MARGEN_DER)
+
         def con_margenes(contenido, estilo=""):
-            return VSplit([Window(width=MARGEN_IZQ), contenido, Window(width=MARGEN_DER)], style=estilo)
+            return VSplit([Window(width=MARGEN_IZQ), HSplit([contenido], width=ancho_contenido),
+                           Window(width=MARGEN_DER)], style=estilo)
 
         chat = HSplit([
             con_margenes(Window(ControlSalida(self.salida), wrap_lines=False)),
-            ConditionalContainer(con_margenes(recuadro(prompt, lambda: self.entrada.complete_state)),
+            ConditionalContainer(con_margenes(recuadro(prompt, lambda: self.entrada.complete_state,
+                                                       ancho_contenido)),
                                  sin_dialogo),
             ConditionalContainer(
                 con_margenes(Window(FormattedTextControl(
@@ -123,7 +161,7 @@ class Pantalla(Dialogos):
             Window(height=1, char="▔", style=lambda: banda.estilo_linea(self._estado_banda())),
             ConditionalContainer(chat, ~en_vista),
             ConditionalContainer(area, en_vista),
-        ], padding=0, style="class:izquierda")
+        ], padding=0, style="class:izquierda", width=lambda: max(1, self.ancho_izquierda()))
         cuerpo = VSplit([
             izquierda,
             ConditionalContainer(VSplit([
@@ -274,6 +312,10 @@ class Pantalla(Dialogos):
         @kb.add("c-l", filter=~en_vista)
         def _limpiar(event):
             self.salida.limpiar()
+
+        @kb.add("tab", filter=~en_selector & ~en_vista)
+        def _tab(event):
+            completar_con_tab(self.entrada)
 
         # El selector (elegir()), con sus propias teclas
         return merge_key_bindings([

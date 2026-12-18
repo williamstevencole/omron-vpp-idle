@@ -25,9 +25,13 @@ class Pista(Processor):
         return Transformation(ti.fragments)
 
 
-def recuadro(prompt, activo):
+def recuadro(prompt, activo, ancho=None):
     """El prompt dentro de un recuadro con esquinas redondeadas. El borde se aclara
-    mientras activo() (el menú de completado está abierto)."""
+    mientras activo() (el menú de completado está abierto). ancho(): las columnas del
+    recuadro, para darle a cada parte su ancho exacto (más rápido de dibujar)."""
+    def medida(resta):
+        return (lambda: max(1, ancho() - resta)) if ancho else None
+
     def borde():
         return "class:marco.activo" if activo() else "class:marco"
 
@@ -35,8 +39,8 @@ def recuadro(prompt, activo):
         return Window(width=1, height=1, char=c, style=borde)
 
     return HSplit([
-        VSplit([esquina("╭"), Window(height=1, char="─", style=borde), esquina("╮")]),
-        VSplit([esquina("│"), Window(width=1), Window(prompt, height=1, dont_extend_height=True),
+        VSplit([esquina("╭"), Window(height=1, char="─", style=borde, width=medida(2)), esquina("╮")]),
+        VSplit([esquina("│"), Window(width=1), Window(prompt, height=1, dont_extend_height=True, width=medida(4)),
                 Window(width=1), esquina("│")], style="class:entrada"),
-        VSplit([esquina("╰"), Window(height=1, char="─", style=borde), esquina("╯")]),
+        VSplit([esquina("╰"), Window(height=1, char="─", style=borde, width=medida(2)), esquina("╯")]),
     ])
