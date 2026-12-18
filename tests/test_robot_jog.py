@@ -136,7 +136,8 @@ def test_jog_completo_sin_do_para_las_variables(robot):
     assert link.estado[1] == 4 and link.programa[1] == jog.PROGRAMA
     assert dos(link) == ["do detach"]                   # las variables van por SetR
     assert link.variables["idle.jog.eje"] == 0 and link.variables["idle.jog.paso"] == -1.0
-    assert link.variables["idle.jog.vel"] == 25 and link.variables["idle.jog.ttl"] == jog.TTL
+    assert link.variables["idle.jog.vel"] == 25 and link.variables["idle.jog.vivo"] == 1
+    assert link.variables["idle.jog.plazo"] == jog.PLAZO_MS and link.variables["idle.jog.margen"] == jog.MARGEN
     robot.jog_close()
     assert dos(link) == ["do detach", "do attach", "do accel idle.jog.a1, idle.jog.a2"]
     assert link.variables["idle.jog.on"] == 0 and link.programa[1] is None
@@ -162,6 +163,7 @@ def test_error_durante_el_jog_y_la_siguiente_tecla_lo_rearranca(robot):
     robot.jog_open()
     robot.jog_move(3, 1.0, 25)
     link.estado[1], link.error[1] = 2, -1003           # llegó al límite de J3
+    robot._jog_revisado = 0.0                                      # se nota en la siguiente revisión (≤ 0,3 s)
     with pytest.raises(VPlusError, match="Joint 3 limit"):
         robot.jog_keep()
     robot.jog_move(3, -1.0, 25)                         # hacia el otro lado: vuelve a arrancar
@@ -189,10 +191,10 @@ def test_idle_jog_tiene_la_estructura_que_espera_la_consola():
     cuerpo = [l.strip().split(";")[0].strip() for l in jog.LINEAS]
     abre = sum(l.startswith(("WHILE ", "IF ", "CASE ")) for l in cuerpo)
     assert abre == cuerpo.count("END")
-    for nombre in ("eje", "paso", "vel", "ttl", "on", "a1", "a2"):
+    nombres = ("eje", "paso", "vel", "vivo", "plazo", "margen", "on", "a1", "a2", "p")
+    for nombre in nombres:
         assert any(f"idle.jog.{nombre}" in l for l in cuerpo)
-    assert all(len(v) <= 15 for v in ("idle.jog.eje", "idle.jog.paso", "idle.jog.vel",
-                                      "idle.jog.ttl", "idle.jog.on", "idle.jog.p", jog.PROGRAMA))
+    assert all(len(f"idle.jog.{n}") <= 15 for n in nombres) and len(jog.PROGRAMA) <= 15
 
 
 def test_idle_jog_suaviza_la_aceleracion_y_la_restablece():
@@ -201,3 +203,67 @@ def test_idle_jog_suaviza_la_aceleracion_y_la_restablece():
     assert cuerpo.index("idle.jog.a1 = ACCEL(1)") < i       # guarda la original antes
     assert cuerpo.index("ACCEL idle.jog.a1, idle.jog.a2") > cuerpo.index("WHILE idle.jog.on DO")
     assert jog.ACELERACION < 100
+
+
+# -- frenar al soltar (el lag del jog) -------------------------------------------------
+def setr(link):
+    return [c for c in link.enviados if c.startswith("SetR")]
+
+
+def test_keep_es_un_solo_setr_y_revisa_la_tarea_cada_tanto(robot):
+    link = robot.link
+    robot.jog_open()
+    robot.jog_move(2, 3.0, 25)
+    link.enviados.clear()
+    robot.jog_keep()                                    # recién revisada: sin TASK()
+    assert link.enviados == ["SetR idle.jog.vivo 1"]
+    robot._jog_revisado = 0.0                                      # pasó el intervalo: revisa una vez
+    link.enviados.clear()
+    robot.jog_keep()
+    assert any(c.lower().startswith("listr task(1,1)") for c in link.enviados)
+    assert link.enviados[-1] == "SetR idle.jog.vivo 1"
+
+
+def test_cambiar_velocidad_no_frena(robot):
+    link = robot.link
+    robot.jog_open()
+    robot.jog_move(2, 3.0, 25)
+    link.enviados.clear()
+    robot.jog_move(2, 5.0, 50)                          # + en el teclado, misma tecla
+    assert setr(link) == ["SetR idle.jog.paso 5", "SetR idle.jog.vel 50", "SetR idle.jog.vivo 1"]
+
+
+def test_cambiar_de_sentido_o_de_eje_frena_primero(robot):
+    link = robot.link
+    robot.jog_open()
+    robot.jog_move(2, 3.0, 25)
+    for eje, paso in ((2, -3.0), (4, -3.0)):
+        link.enviados.clear()
+        robot.jog_move(eje, paso, 25)
+        assert setr(link)[0] == "SetR idle.jog.eje 0"   # antes de cambiar el paso
+        assert setr(link)[-1] == f"SetR idle.jog.eje {eje}"
+
+
+def test_soltar_y_volver_a_apretar_escribe_todo_de_nuevo(robot):
+    link = robot.link
+    robot.jog_open()
+    robot.jog_move(2, 3.0, 25)
+    robot.jog_halt()
+    link.enviados.clear()
+    robot.jog_move(2, 3.0, 25)
+    assert setr(link)[-1] == "SetR idle.jog.eje 2"
+
+
+def test_idle_jog_frena_con_brake_sin_esperar_dentro_de_un_drive():
+    cuerpo = [l.strip() for l in jog.LINEAS]
+    # pide el siguiente tramo solo cuando al actual le queda poco (no queda bloqueado)
+    i_drive = cuerpo.index("DRIVE ej, paso, vel")
+    assert any("STATE(9) <= idle.jog.margen" in l for l in cuerpo[:i_drive])
+    # al soltar, sin noticias de la PC o al cambiar de sentido: BRAKE
+    cond = next(l for l in cuerpo if l.startswith("IF (ej == 0)"))
+    assert "dt > idle.jog.plazo" in cond and "paso*antp < 0" in cond
+    assert cuerpo[cuerpo.index(cond) + 2] == "BRAKE"
+    # y frena también lo que estaba en cola (BRAKE sigue con el siguiente movimiento)
+    assert cuerpo.count("BRAKE") == 4
+    # el reloj en ms del controlador, sin tocar los timers 1-15 del usuario
+    assert not any(l.startswith("TIMER ") for l in cuerpo)

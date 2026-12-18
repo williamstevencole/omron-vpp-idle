@@ -5,6 +5,8 @@ JogAce es una parte de BackendAce (la usa como clase base): usa su robot y sus
 lecturas (leer_juntas, de lectura.py).
 """
 
+import time
+
 from omron_ace.jog import EJES
 
 
@@ -12,6 +14,9 @@ class JogAce:
     # Programa idle.jog en el controlador (omron_ace.jog): encadena movimientos
     # cortos mientras la consola lo mantiene vivo.
     EJES_JOG = {"dx": EJES["x"], "dy": EJES["y"], "dz": EJES["z"], "droll": EJES["giro"]}
+    # Mientras se mueve, la posición se lee como mucho cada tanto: cada lectura son dos
+    # viajes al controlador y el jog_keep() de cada tick (~50 ms) tiene que llegar a tiempo.
+    LEER_POSICION_JOG = 0.5   # s
 
     @staticmethod
     def paso_jog(eje, velocidad):
@@ -40,14 +45,18 @@ class JogAce:
         except Exception:
             self._jog = None
             raise
-        self.pose = self.robot.where()
-        self.leer_juntas()
+        ahora = time.monotonic()
+        if ahora - getattr(self, "_jog_leido", 0.0) >= self.LEER_POSICION_JOG:
+            self._jog_leido = ahora
+            self.pose = self.robot.where()
+            self.leer_juntas()
         return self.pose
 
     def jog_detener(self):
         if getattr(self, "_jog", None) is None:
             return
         self._jog = None
+        self._jog_leido = 0.0                      # al soltar, la siguiente lectura va enseguida
         self.robot.jog_halt()
 
     def jog_terminar(self):

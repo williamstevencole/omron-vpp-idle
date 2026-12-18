@@ -18,7 +18,7 @@ _log = logging.getLogger("vplus_idle.jog")
 # Cuánto se espera una repetición de la tecla antes de dar por hecho que se soltó.
 # La primera repetición tarda más (el retardo del teclado, ~0,5 s).
 ESPERA_PRIMERA = 0.55     # s
-ESPERA_REPETICION = 0.15  # s
+ESPERA_REPETICION = 0.22  # s
 INTERVALO = 0.05          # s entre llamadas al controlador (mantiene vivo el jog)
 
 

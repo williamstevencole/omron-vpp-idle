@@ -70,6 +70,8 @@ class LecturaAce:
         self.leer_limites()
         n = 0
         while not self._parar.wait(self.INTERVALO_POSE):
+            if getattr(self, "_jog", None) is not None:
+                continue      # el jog lee la posición él mismo: que no compita por el enlace
             try:
                 self.pose = self.robot.where()
                 self.juntas = tuple(self.robot.joints())

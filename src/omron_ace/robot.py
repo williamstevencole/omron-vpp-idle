@@ -220,6 +220,8 @@ class AceRobot:
     # usa un programa que encadena movimientos cortos, como el modo pasos.
     # Las variables se escriben con SetR de la DLL, no con DO: varios DO seguidos
     # chocan en la tarea 0 (-311 Invalid when program task active, visto en el robot).
+    REVISAR_JOG = 0.3   # s entre revisiones del estado de idle.jog mientras se mueve
+
     def set_real(self, name, value):
         """Asigna una variable global real (SetR), sin usar ninguna tarea."""
         self._net(f"SetR {name}", self.link.SetR, name, float(value))
@@ -234,8 +236,10 @@ class AceRobot:
         errores = self.send_program(jog.LINEAS, module=jog.MODULO)
         if errores:
             raise VPlusError(f"{jog.PROGRAMA}: el controlador marco error en las lineas {errores}")
-        for name, value in (("on", 1), ("eje", 0), ("paso", 0), ("vel", 0), ("ttl", 0)):
+        for name, value in (("on", 1), ("eje", 0), ("paso", 0), ("vel", 0), ("vivo", 0),
+                            ("plazo", jog.PLAZO_MS), ("margen", jog.MARGEN)):
             self.set_real(f"idle.jog.{name}", value)
+        self._jog_sentido = None
         self.do("detach")
         self.execute(jog.PROGRAMA, task)
         t0 = time.time()                      # que arranque antes de pedirle movimientos
@@ -273,20 +277,35 @@ class AceRobot:
         task = getattr(self, "_jog_task", None)
         if task is None or not self.task_running(task):
             self.jog_open(jog.TAREA if task is None else task)
-        self.set_real("idle.jog.eje", 0)      # que no use valores a medio escribir
+        sentido = (axis, step > 0)
+        if getattr(self, "_jog_sentido", None) == sentido:
+            # Mismo eje y sentido, otra velocidad: sin frenar, el siguiente tramo ya la usa
+            self.set_real("idle.jog.paso", step)
+            self.set_real("idle.jog.vel", speed)
+            self.set_real("idle.jog.vivo", 1)
+            return
+        self._jog_sentido = None
+        self.set_real("idle.jog.eje", 0)      # frena; y que no mezcle eje viejo con paso nuevo
         self.set_real("idle.jog.paso", step)
         self.set_real("idle.jog.vel", speed)
-        self.set_real("idle.jog.ttl", jog.TTL)
+        self.set_real("idle.jog.vivo", 1)
         self.set_real("idle.jog.eje", axis)
+        self._jog_sentido = sentido
+        self._jog_revisado = time.monotonic()
 
     def jog_keep(self):
         """Mantiene vivo el movimiento. Lanza VPlusError si el programa se detuvo por un
-        error (fuera de alcance, limite de articulacion...)."""
-        self._jog_check()
-        self.set_real("idle.jog.ttl", jog.TTL)
+        error (fuera de alcance, limite de articulacion...). Se llama cada ~50 ms: solo
+        un SetR; el estado de la tarea se revisa cada REVISAR_JOG segundos."""
+        ahora = time.monotonic()
+        if ahora - getattr(self, "_jog_revisado", 0.0) >= self.REVISAR_JOG:
+            self._jog_revisado = ahora
+            self._jog_check()
+        self.set_real("idle.jog.vivo", 1)
 
     def jog_halt(self):
-        """Deja de mover: termina el movimiento corto en curso y se queda quieto."""
+        """Deja de mover: idle.jog frena con BRAKE (sin terminar el tramo en curso)."""
+        self._jog_sentido = None
         self.set_real("idle.jog.eje", 0)
         self._jog_check()
 
